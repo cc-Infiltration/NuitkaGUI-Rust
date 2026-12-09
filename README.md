@@ -1,9 +1,9 @@
 # NuitkaGUI · Rust 版
 
-[Nuitka](https://nuitka.net/) 的图形化打包工具，使用 **Rust + egui/eframe** 重写，界面布局与配色对照 PySide6 原版实现，可把 Python 程序一键打包为 Windows 可执行文件。
+[Nuitka](https://nuitka.net/) 的图形化打包工具，使用 **Rust的EGUI框架** 重写，可把 Python 程序一键打包为 Windows 可执行文件
 
-- GUI：eframe / egui 0.33
-- 配置：`~/.nuitka_gui/config.json`（与 Python 版共用，带 SHA-256 校验）
+- GUI：eframe/EGUI
+- 配置：`~/.nuitka_gui/config.json`
 - 运行时依赖：Python 3.10+、Nuitka `>=4.2.1,<4.3.0`
 
 ## 功能
@@ -16,20 +16,19 @@
 - **环境自检**：Python / Nuitka / C 编译器检测，Nuitka 支持一键安装与升级
 - **失败诊断**：17 条规则给出针对性建议，提取 traceback / MSVC 报错片段，日志自动跳到首个错误行
 - **日志体验**：行级分级上色、命令回显脱敏、自动贴底滚动、固定高度可拖动日志面板
-- **不卡界面**：构建在后台线程执行，取消时 `taskkill /T /F` 清理整棵进程树
 - **安全加固**：配置 SHA-256 完整性校验（校验失败自动备份为 `config.json.bak` 并恢复默认）、打包前文件校验、高级参数黑名单、附加参数重复检测
 
 ## 构建与运行
 
 ```powershell
 # 需 Rust 1.75+
-cargo build --release
+cargo build --r
 
 # 产物
 target\release\nuitka_gui.exe
 ```
 
-首次编译会拉取依赖，耗时较长；后续增量编译很快。
+首次编译会拉取依赖，耗时较长；后续增量编译很快
 
 ## 使用流程
 
@@ -75,15 +74,13 @@ src/
 
 - 「下载 MinGW64」按钮目前只输出提示日志，未实现真实下载（Nuitka 侧仍会通过 `--assume-yes-for-downloads` 自动获取）
 - UPX 未安装时复选框的红色标记未实现
-- 其余界面结构、配色、构建参数、日志与诊断行为均与原版对齐
 
 ## 常见问题
 
-1. **编译报 C4819 / C2001**：已由 `CL=/utf-8` 处理；若仍出现，检查是否手工覆盖了 `CL` 环境变量
 2. **日志出现 `\xb9\xa4` 之类转义**：说明子进程被强制 UTF-8 模式，检查是否设置了 `PYTHONUTF8=1`
 3. **Scons 编译锁超时**：关闭其他打包窗口，或删除 `<输出目录>/.nuitka_cache` 后重试
 4. **配置被重置**：若 `config.json` 校验和不匹配，程序会备份为 `config.json.bak` 并恢复默认，日志中会有提示
 
 ## License
 
-派生自 [NuitkaGUI](https://github.com/cc-Infiltration/NuitkaGUI)，遵循 GNU General Public License v3.0。
+派生自 [NuitkaGUI](https://github.com/cc-Infiltration/NuitkaGUI)，遵循 GNU General Public License v3.0
