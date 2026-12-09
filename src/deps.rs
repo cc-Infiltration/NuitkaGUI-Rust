@@ -1,0 +1,736 @@
+#![allow(dead_code)]
+//! 环境依赖检查: Nuitka / C 编译器 (MSVC / MinGW64) / UPX / zstandard。
+
+use anyhow::Result;
+use regex::Regex;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+use crate::builder::{parse_version, resolve_python};
+
+/// 所有探测命令统一走这里: Windows 下隐藏控制台, 避免环境检查时弹出一堆黑窗
+fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[cfg(windows)]
+    use std::os::windows::process::CommandExt;
+
+    let mut c = std::process::Command::new(program);
+    c.stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    c.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    c
+}
+
+// ---- 常量 ----
+
+pub const MIN_NUITKA_VERSION: (u32, u32, u32) = (4, 3, 3);
+
+#[cfg(windows)]
+const MINGW_COMMON: &[&str] = &[
+    r"C:\msys64\mingw64\bin\gcc.exe",
+    r"C:\msys2\mingw64\bin\gcc.exe",
+    r"C:\mingw64\bin\gcc.exe",
+    r"C:\MinGW\bin\gcc.exe",
+    r"C:\TDM-GCC-64\bin\gcc.exe",
+];
+
+// ---- Nuitka / Python / zstandard / UPX ----
+
+pub fn check_python() -> String {
+    match command("python").arg("-c").arg("import sys;print(sys.version.split()[0])").output() {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
+        _ => {
+            "unknown".into()
+        }
+    }
+}
+
+pub fn check_nuitka() -> (bool, String) {
+    let python = match resolve_python() {
+        Some(p) => p,
+        None => return (false, "未检测到".into()),
+    };
+    // 优先 importlib.metadata
+    let out = command(&python)
+        .args(["-c",
+            "import importlib.metadata as m;print(m.version('nuitka'))"])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => {
+            let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if !v.is_empty() { return (true, v); }
+        }
+        _ => {}
+    }
+    // 回退: nuitka --version
+    let out2 = command(&python)
+        .args(["-m", "nuitka", "--version"])
+        .output();
+    match out2 {
+        Ok(o) => {
+            let stdout = String::from_utf8_lossy(&o.stdout);
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            let text = format!("{stdout}\n{stderr}");
+            if let Some(v) = parse_version(&text) { return (true, v); }
+            (false, "未检测到".into())
+        }
+        Err(_) => (false, "未检测到".into()),
+    }
+}
+
+pub fn check_zstandard() -> (bool, String) {
+    let python = match resolve_python() {
+        Some(p) => p,
+        None => return (false, "未安装".into()),
+    };
+    let out = command(&python)
+        .args(["-c",
+            "import importlib.metadata as m;print(m.version('zstandard'))"])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => {
+            let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if !v.is_empty() { return (true, v); }
+            (false, "未安装".into())
+        }
+        _ => (false, "未安装".into()),
+    }
+}
+
+pub fn check_upx() -> bool {
+    which("upx").is_some()
+}
+
+fn which(name: &str) -> Option<PathBuf> {
+    let path_var = std::env::var("PATH").ok()?;
+    for dir in path_var.split(';') {
+        let p = Path::new(dir).join(name);
+        if p.exists() { return Some(p); }
+        #[cfg(windows)]
+        {
+            for ext in ["", ".exe", ".cmd"] {
+                let p2 = Path::new(dir).join(format!("{name}{ext}"));
+                if p2.exists() { return Some(p2); }
+            }
+        }
+    }
+    None
+}
+
+pub fn python_requires_msvc() -> bool {
+    // 简化: 仅判断 sys.version_info >= (3,13)
+    let python = match resolve_python() {
+        Some(p) => p,
+        None => return false,
+    };
+    let out = command(&python)
+        .args(["-c", "import sys;print(sys.version_info[:2])"])
+        .output();
+    #[cfg(windows)]
+    {
+        if let Ok(o) = out {
+            let text = String::from_utf8_lossy(&o.stdout);
+            if text.contains("(3, 13)") || text.contains("(3, 14)") || text.contains("(3, 15)") {
+                return true;
+            }
+        }
+    }
+    let _ = out;
+    false
+}
+
+// ---- MSVC 检测 ----
+
+#[cfg(windows)]
+pub fn find_msvc() -> Vec<MsvcInfo> {
+    let mut results: Vec<MsvcInfo> = Vec::new();
+
+    // 1) vswhere JSON
+    if let Some(pf86) = std::env::var_os("ProgramFiles(x86)") {
+        let vswhere = Path::new(&pf86)
+            .join("Microsoft Visual Studio")
+            .join("Installer")
+            .join("vswhere.exe");
+        if vswhere.exists() {
+            let out = command(&vswhere)
+                .args(["-products", "*", "-format", "json", "-utf8"])
+                .output();
+            if let Ok(o) = out {
+                if o.status.success() {
+                    let text = String::from_utf8_lossy(&o.stdout);
+                    if let Ok(list) = serde_json::from_str::<Vec<serde_json::Value>>(&text) {
+                        for inst in list {
+                            if inst.get("isComplete").and_then(|v| v.as_bool()) != Some(true) { continue; }
+                            let install_path = match inst.get("installationPath").and_then(|v| v.as_str()) {
+                                Some(p) => p, None => continue,
+                            };
+                            let msvc_tools = Path::new(install_path).join("VC").join("Tools").join("MSVC");
+                            if let Some(cl) = collect_cl_paths(&msvc_tools) {
+                                let version = inst.get("catalog").and_then(|c| c.get("productLineVersion"))
+                                    .and_then(|v| v.as_str()).unwrap_or("?");
+                                let display = inst.get("displayName").and_then(|v| v.as_str())
+                                    .unwrap_or("Visual Studio").to_string();
+                                results.push(MsvcInfo {
+                                    cl_path: cl,
+                                    display: format!("{display} ({version})"),
+                                    version_str: String::new(),
+                                    release: "MSVC".into(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2) PATH 里的 cl.exe
+    if let Some(cl) = which("cl") {
+        let exists = !results.iter().any(|r| paths_equal(&r.cl_path, &cl));
+        if exists {
+            results.push(MsvcInfo {
+                cl_path: cl,
+                display: "PATH 中的 cl.exe".into(),
+                version_str: String::new(),
+                release: "MSVC".into(),
+            });
+        }
+    }
+
+    // 补全版本与 Release 名
+    for r in &mut results {
+        if let Some((ver, release)) = probe_cl_version(&r.cl_path) {
+            r.version_str = ver;
+            r.release = release;
+        }
+    }
+
+    // 按版本降序
+    results.sort_by(|a, b| {
+        let av: Vec<u32> = a.version_str.split('.')
+            .filter_map(|x| x.parse().ok()).collect();
+        let bv: Vec<u32> = b.version_str.split('.')
+            .filter_map(|x| x.parse().ok()).collect();
+        bv.cmp(&av)
+    });
+
+    results
+}
+
+#[cfg(windows)]
+fn collect_cl_paths(base: &Path) -> Option<PathBuf> {
+    if !base.exists() { return None; }
+    let mut versions: Vec<_> = std::fs::read_dir(base).ok()?
+        .filter_map(|e| e.ok()).map(|e| e.path()).collect();
+    versions.sort(); versions.reverse();
+
+    for v in &versions {
+        for sub in ["bin/Hostx64/x64/cl.exe", "bin/Hostx64/x86/cl.exe", "bin/cl.exe"] {
+            let cand = v.join(sub);
+            if cand.exists() { return Some(cand); }
+        }
+    }
+    for sub in ["bin/Hostx64/x64/cl.exe", "bin/cl.exe", "cl.exe"] {
+        let cand = base.join(sub);
+        if cand.exists() { return Some(cand); }
+    }
+    None
+}
+
+#[cfg(windows)]
+fn probe_cl_version(cl: &Path) -> Option<(String, String)> {
+    let out = command(cl).output().ok()?;
+    let text = format!("{}{}",
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout));
+    let re = Regex::new(r"Version\s+(\d+)\.(\d+)\.(\d+)").unwrap();
+    let caps = re.captures(&text)?;
+    let major: u32 = caps[1].parse().ok()?;
+    let minor: u32 = caps[2].parse().ok()?;
+    let ver = format!("{major}.{minor}");
+    let release = match (major, minor) {
+        (19, m) if m >= 40 => "MSVC 2022+",
+        (19, m) if m >= 30 => "MSVC 2022",
+        (19, m) if m >= 20 => "MSVC 2019",
+        (19, m) if m >= 10 => "MSVC 2017",
+        (19, _) => "MSVC 2015",
+        _ => "MSVC",
+    }.into();
+    Some((ver, release))
+}
+
+#[cfg(windows)]
+fn paths_equal(a: &Path, b: &Path) -> bool {
+    let norm = |p: &Path| p.components()
+        .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+        .collect::<Vec<_>>()
+        .join("\\");
+    norm(a) == norm(b)
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MsvcInfo {
+    pub cl_path: PathBuf,
+    pub display: String,
+    pub version_str: String,
+    pub release: String,
+}
+
+// ---- GCC / MinGW 检测 (Windows) ----
+
+#[cfg(windows)]
+pub fn find_gcc() -> Vec<GccInfo> {
+    let mut results: Vec<GccInfo> = Vec::new();
+
+    // 1) PATH
+    for name in ["gcc", "x86_64-w64-mingw32-gcc"] {
+        if let Some(p) = which(name) {
+            results.push(GccInfo { path: p, source: "PATH".into(), version: String::new(), distro: String::new() });
+        }
+    }
+
+    // 2) 常见安装位置
+    for c in MINGW_COMMON {
+        let p = PathBuf::from(c);
+        if p.exists() {
+            results.push(GccInfo { path: p, source: "常见安装位置".into(), version: String::new(), distro: String::new() });
+        }
+    }
+
+    // 补全版本与发行版
+    for r in &mut results {
+        if let Ok(out) = command(&r.path).arg("--version").output() {
+            let first = String::from_utf8_lossy(&out.stdout)
+                .lines().next().unwrap_or("").to_string();
+            r.version = first;
+        }
+        let low = r.path.to_string_lossy().to_lowercase();
+        r.distro = if low.contains("msys64") || low.contains("msys2") {
+            "MSYS2 MinGW64".into()
+        } else if low.contains("tdm") {
+            "TDM-GCC".into()
+        } else {
+            "MinGW64".into()
+        };
+    }
+
+    results
+}
+
+#[cfg(not(windows))]
+pub fn find_gcc() -> Vec<GccInfo> { Vec::new() }
+
+#[derive(Debug, Clone, Default)]
+pub struct GccInfo {
+    pub path: PathBuf,
+    pub source: String,
+    pub version: String,
+    pub distro: String,
+}
+
+// ---- 环境检查汇总 ----
+
+#[derive(Debug, Clone)]
+pub struct EnvCheckItem {
+    pub name: String,
+    pub status: String, // ok / warn / error
+    pub detail: String,
+    pub hint: String,
+}
+
+pub fn run_env_check() -> Vec<EnvCheckItem> {
+    let mut items = Vec::new();
+
+    items.push(EnvCheckItem {
+        name: "Python 版本".into(),
+        status: "ok".into(),
+        detail: check_python(),
+        hint: String::new(),
+    });
+
+    let (ok, ver) = check_nuitka();
+    let (mut status, mut detail, mut hint) = ("ok", ver.clone(), String::new());
+    if ok {
+        // 版本门槛
+        if let Ok(nums) = parse_version_tuple(&ver) {
+            if nums < MIN_NUITKA_VERSION {
+                status = "warn".into();
+                detail = format!("{ver} (版本过旧, 建议 >= {}.{}.{})",
+                    MIN_NUITKA_VERSION.0, MIN_NUITKA_VERSION.1, MIN_NUITKA_VERSION.2);
+                hint = "升级 Nuitka: pip install -U nuitka".into();
+            }
+        }
+    } else {
+        status = "error".into();
+        hint = "请安装: pip install nuitka".into();
+    }
+    items.push(EnvCheckItem { name: "Nuitka".into(), status: status.into(), detail, hint });
+
+    let (ok_z, zver) = check_zstandard();
+    items.push(EnvCheckItem {
+        name: "onefile 压缩 (zstandard)".into(),
+        status: if ok_z { "ok" } else { "warn" }.into(),
+        detail: zver,
+        hint: if ok_z { String::new() } else { "onefile 模式下打包时会自动安装".into() },
+    });
+
+    #[cfg(windows)]
+    {
+        let msvc_required = python_requires_msvc();
+        let msvc_list = find_msvc();
+        if !msvc_list.is_empty() {
+            for (i, m) in msvc_list.iter().enumerate() {
+                let tag = if i == 0 { " ★首选" } else { "" };
+                let detail = format!("{}{}\n  cl: {}", m.display, tag, m.cl_path.display());
+                items.push(EnvCheckItem {
+                    name: "MSVC".into(),
+                    status: "ok".into(),
+                    detail,
+                    hint: String::new(),
+                });
+            }
+        } else {
+            let hint = if msvc_required {
+                "请安装 Microsoft C++ Build Tools: winget install Microsoft.VisualStudio.2022.BuildTools"
+            } else {
+                ""
+            };
+            items.push(EnvCheckItem {
+                name: "MSVC".into(),
+                status: if msvc_required { "error".into() } else { "warn".into() },
+                detail: "未检测到".into(),
+                hint: hint.into(),
+            });
+        }
+
+        if !msvc_required {
+            let gcc_list = find_gcc();
+            if !gcc_list.is_empty() {
+                for (i, g) in gcc_list.iter().enumerate() {
+                    let tag = if i == 0 { " (首选)" } else { "" };
+                    items.push(EnvCheckItem {
+                        name: format!("{}{}", g.distro, tag),
+                        status: "ok".into(),
+                        detail: format!("{}\n  来源: {}", g.path.display(), g.source),
+                        hint: String::new(),
+                    });
+                }
+            } else {
+                items.push(EnvCheckItem {
+                    name: "MinGW64".into(),
+                    status: "warn".into(),
+                    detail: "未找到".into(),
+                    hint: "首次打包时 Nuitka 会自动下载".into(),
+                });
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        // 简化: 不写 Linux/macOS 分支
+        let _ = which;
+    }
+
+    items
+}
+
+fn parse_version_tuple(v: &str) -> Result<(u32, u32, u32)> {
+    let parts: Vec<u32> = v.split('.')
+        .filter_map(|x| x.parse().ok()).collect();
+    Ok((
+        *parts.first().unwrap_or(&0),
+        *parts.get(1).unwrap_or(&0),
+        *parts.get(2).unwrap_or(&0),
+    ))
+}
+
+// ---- Nuitka 内置插件扫描 ----
+
+/// 插件名白名单正则
+static PLUGIN_NAME_RE: &str = r"^[a-z0-9][a-z0-9_-]*$";
+
+/// nuitka 包目录 (find_spec 解析, 不 import 插件代码)
+fn nuitka_package_dir() -> Option<PathBuf> {
+    let python = resolve_python()?;
+    let code = "import importlib.util as u\n\
+                s = u.find_spec('nuitka')\n\
+                print(s.submodule_search_locations[0] if s and s.submodule_search_locations else '')\n";
+    let mut c = command(&python);
+    c.arg("-c")
+        .arg(code)
+        .env("PYTHONIOENCODING", "utf-8")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let out = c.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if text.is_empty() { return None; }
+    let p = PathBuf::from(text);
+    if p.is_dir() { Some(p) } else { None }
+}
+
+/// 静态扫描 nuitka/plugins/standard/*.py 里的 plugin_name 常量
+/// (仅文本匹配, 不 import 插件模块, 不执行第三方代码)
+pub fn list_nuitka_plugins() -> Vec<String> {
+    let nuitka_dir = match nuitka_package_dir() {
+        Some(d) => d, None => return Vec::new(),
+    };
+    let std_dir = nuitka_dir.join("plugins").join("standard");
+    if !std_dir.is_dir() { return Vec::new(); }
+
+    let re = Regex::new(PLUGIN_NAME_RE).unwrap();
+    let mut names: Vec<String> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&std_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !name.ends_with(".py") || name == "__init__.py" { continue; }
+            // 跳过超大文件, 防止异常文件拖慢扫描
+            if let Ok(md) = std::fs::metadata(&path) {
+                if md.len() > 512 * 1024 { continue; }
+            }
+            let content = match std::fs::read_to_string(&path) {
+                Ok(c) => c, Err(_) => continue,
+            };
+            // 只匹配行首赋值 (允许缩进), 避免把注释/字符串里的示例算进来
+            let assign = Regex::new(r#"(?m)^\s*plugin_name\s*=\s*['"]([^'"]+)['"]"#).unwrap();
+            for c in assign.captures_iter(&content) {
+                if let Some(m) = c.get(1) {
+                    let v = m.as_str();
+                    if re.is_match(v) && !names.iter().any(|x| x == v) {
+                        names.push(v.to_string());
+                    }
+                }
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
+// ---- Python 脚本 import 分析 (AST, 对照 deps.py analyze_script_imports) ----
+
+/// 用 Python 标准库 ast 做静态分析 (绝不执行目标代码):
+/// - 递归进入项目内部依赖 (相对导入 / 项目根下的绝对导入)
+/// - visited 防循环, 深度上限 10, 文件数上限 50, 单文件最多读 256KB
+/// - 输出排序去重后的顶级模块名 (每行一个)
+const IMPORT_ANALYZER: &str = r#"
+import ast, os, sys
+path = sys.argv[1]
+MAX_DEPTH, MAX_FILES = 10, 50
+root = os.path.dirname(os.path.abspath(path))
+visited, modules, count = set(), set(), [0]
+
+def parse(p):
+    try:
+        with open(p, 'r', encoding='utf-8', errors='replace') as f:
+            src = f.read(256 * 1024)
+    except OSError:
+        return None
+    try:
+        return ast.parse(src, filename=p)
+    except (SyntaxError, ValueError):
+        return None
+
+def extract(tree):
+    top, rel, absi = set(), set(), set()
+    for node in ast.iter_child_nodes(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                t = a.name.split('.')[0].lower()
+                if t:
+                    top.add(t)
+                    if os.path.isfile(os.path.join(root, t + '.py')) or os.path.isdir(os.path.join(root, t)):
+                        absi.add(a.name)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level and node.level > 0:
+                if node.module:
+                    rel.add((node.level, node.module))
+                else:
+                    for a in node.names:
+                        rel.add((node.level, a.name))
+            elif node.module:
+                t = node.module.split('.')[0].lower()
+                if t:
+                    top.add(t)
+                    if os.path.isfile(os.path.join(root, t + '.py')) or os.path.isdir(os.path.join(root, t)):
+                        absi.add(node.module)
+                        for a in node.names:
+                            absi.add(node.module + '.' + a.name)
+    return top, rel, absi
+
+def resolve_rel(cur, level, mod):
+    base = os.path.dirname(cur)
+    for _ in range(max(0, level - 1)):
+        parent = os.path.dirname(base)
+        if parent == base:
+            return None
+        base = parent
+    parts = mod.split('.')
+    d = base
+    for part in parts[:-1]:
+        d = os.path.join(d, part)
+        if not os.path.isdir(d):
+            return None
+    py = os.path.join(d, parts[-1] + '.py')
+    init = os.path.join(d, parts[-1], '__init__.py')
+    if os.path.isfile(py):
+        return os.path.abspath(py)
+    if os.path.isfile(init):
+        return os.path.abspath(init)
+    return None
+
+def walk(p, depth):
+    if depth > MAX_DEPTH or count[0] >= MAX_FILES:
+        return
+    ap = os.path.abspath(p)
+    if ap in visited:
+        return
+    visited.add(ap)
+    count[0] += 1
+    tree = parse(ap)
+    if tree is None:
+        return
+    top, rel, absi = extract(tree)
+    modules.update(top)
+    for level, mod in rel:
+        tgt = resolve_rel(ap, level, mod)
+        if tgt and os.path.isfile(tgt):
+            walk(tgt, depth + 1)
+    for mod in absi:
+        cand = os.path.join(root, *mod.split('.'))
+        if os.path.isfile(cand + '.py'):
+            walk(os.path.abspath(cand + '.py'), depth + 1)
+        elif os.path.isfile(os.path.join(cand, '__init__.py')):
+            walk(os.path.abspath(os.path.join(cand, '__init__.py')), depth + 1)
+
+walk(path, 0)
+for m in sorted(modules):
+    print(m)
+"#;
+
+/// AST 分析主脚本及其项目内部依赖, 返回去重排序的顶级模块名(小写)
+pub fn analyze_script_imports(script_path: &str) -> Vec<String> {
+    if script_path.is_empty()
+        || !script_path.to_lowercase().ends_with(".py")
+        || !Path::new(script_path).is_file()
+    {
+        return Vec::new();
+    }
+    let python = resolve_python().unwrap_or_else(|| PathBuf::from("python"));
+    let mut c = command(&python);
+    c.arg("-c")
+        .arg(IMPORT_ANALYZER)
+        .arg(script_path)
+        .env("PYTHONIOENCODING", "utf-8")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    match c.output() {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(|l| l.trim().to_lowercase())
+            .filter(|l| !l.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// 顶级模块名 → Nuitka 插件名 (deps.py _MODULE_TO_PLUGIN, 一对一)
+const MODULE_TO_PLUGIN: &[(&str, &str)] = &[
+    // GUI 框架
+    ("pyside6", "pyside6"),
+    ("pyside2", "pyside2"),
+    ("pyqt6", "pyqt6"),
+    ("pyqt5", "pyqt5"),
+    ("tkinter", "tk-inter"),
+    ("turtle", "tk-inter"),
+    ("kivy", "kivy"),
+    ("pywebview", "pywebview"),
+    ("gi", "gi"),
+    // 数据科学
+    ("numpy", "numpy"),
+    ("matplotlib", "matplotlib"),
+    ("scipy", "numpy"),
+    ("tensorflow", "tensorflow"),
+    ("torch", "torch"),
+    ("transformers", "transformers"),
+    ("spacy", "spacy"),
+    // 并发/网络
+    ("trio", "trio"),
+    ("gevent", "gevent"),
+    ("eventlet", "eventlet"),
+    ("multiprocessing", "multiprocessing"),
+    ("playwright", "playwright"),
+];
+
+/// 把命中的模块映射为插件名 (去重、排序)
+pub fn plugins_from_modules(modules: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for m in modules {
+        if let Some((_, plugin)) = MODULE_TO_PLUGIN.iter().find(|(k, _)| k == m) {
+            let p = (*plugin).to_string();
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// 主脚本 import → 建议勾选的插件名
+pub fn suggest_plugins_from_imports(script_path: &str) -> Vec<String> {
+    plugins_from_modules(&analyze_script_imports(script_path))
+}
+
+// ---- Nuitka 安装 ----
+
+use crossbeam_channel::Sender;
+
+pub fn install_nuitka(
+    upgrade: bool,
+    tx: &Sender<crate::builder::LogMsg>,
+    stop: Arc<AtomicBool>,
+) -> i32 {
+    use crate::builder::{run_process, LogMsg};
+    let python = resolve_python().unwrap_or_else(|| PathBuf::from("python"));
+    let mut cmd = vec![
+        python.to_string_lossy().into_owned(),
+        "-m".into(), "pip".into(), "install".into(),
+    ];
+    if upgrade { cmd.push("-U".into()); }
+    cmd.push("nuitka".into());
+
+    let label = if upgrade { "升级" } else { "安装" };
+    let _ = tx.send(LogMsg::Line(format!("[Nuitka {label}] {}", cmd.join(" "))));
+
+    let code = run_process(&cmd, None, tx, stop.clone(), false, &[]);
+    if code != 0 && stop.load(std::sync::atomic::Ordering::Relaxed) {
+        return -2;
+    }
+    code
+}
+
+// 让 crossbeam-channel::Sender 在本模块可引用
+#[allow(dead_code)]
+fn _unused() -> Sender<crate::builder::LogMsg> {
+    let (tx, _) = crossbeam_channel::unbounded();
+    tx
+}
