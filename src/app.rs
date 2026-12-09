@@ -156,8 +156,6 @@ pub struct NuitkaApp {
     tx: Option<Sender<LogMsg>>,
     rx: Option<Receiver<LogMsg>>,
     aux_rx: Option<Receiver<LogMsg>>,
-    /// 环境检查进行中: 防止连点叠加多个后台探测进程
-    env_checking: bool,
     /// 后台插件扫描结果 (Nuitka 插件名列表, 版本号); None=尚未开始扫描
     plugin_rx: Option<Receiver<(Vec<String>, String)>>,
     /// 后台智能勾选结果 (主脚本顶级 import 列表)
@@ -214,21 +212,22 @@ pub struct NuitkaApp {
 enum LogLevel { Line, Warn, Error, Ok, Cmd }
 
 impl NuitkaApp {
-    pub fn new(_cc: &eframe::CreationContext<'_>) -> Self {
-        let loaded = config::load_config_checked();
+    pub fn new(loaded: config::LoadOutcome) -> Self {
         // 配置校验失败/损坏的提示直接进入日志, 避免用户无感知丢配置
         let mut log_lines = Vec::new();
         if let Some(w) = loaded.warning {
             log_lines.push((w, LogLevel::Warn));
         }
         let cfg = loaded.cfg;
+        let theme = cfg.theme.clone();
         Self {
-            theme: cfg.theme.clone(),
+            // 主题已在首帧前应用, 这里记录当前值避免 update 里重复重建样式
+            applied_theme: theme.clone(),
+            theme,
             cfg,
             building: false,
             stop: Arc::new(AtomicBool::new(false)),
             tx: None, rx: None, aux_rx: None,
-            env_checking: false,
             plugin_rx: None,
             smart_rx: None,
             log_lines,
@@ -238,7 +237,6 @@ impl NuitkaApp {
             jump_to_error: None,
             proc_lines: 0,
             tab: 0,
-            applied_theme: String::new(),
             plugin_groups: None,
             plugin_auto: false,
             nuitka_ver: String::new(),
@@ -485,9 +483,8 @@ impl NuitkaApp {
     }
 
     fn start_env_check(&mut self) {
-        // 打包中或上一次检查未结束: 直接忽略, 避免叠加多个 python 探测进程
-        if self.building || self.env_checking { return; }
-        self.env_checking = true;
+        // 同一时间只允许一个辅助任务占用 aux 通道 (打包中或环境检查/安装中)
+        if self.building || self.aux_rx.is_some() { return; }
         let (tx, rx) = crossbeam_channel::unbounded::<LogMsg>();
         self.aux_rx = Some(rx);
         self.log_open = true;
@@ -526,6 +523,10 @@ impl NuitkaApp {
             self.popup = Some(("提示".into(), "正在打包中, 请稍后再试。".into()));
             return;
         }
+        // 辅助任务同一时间只跑一个, 避免冲掉 aux 通道
+        if self.aux_rx.is_some() { return; }
+        // 复用与打包相同的取消标志, 新一轮任务开始前必须复位
+        self.stop.store(false, Ordering::Relaxed);
         let upgrade = self.env_nuitka_fix == "upgrade";
         let label = if upgrade { "升级 Nuitka" } else { "安装 Nuitka" };
         let (tx, rx) = crossbeam_channel::unbounded::<LogMsg>();
@@ -775,7 +776,6 @@ impl NuitkaApp {
             }
             LogMsg::AuxDone => {
                 self.aux_rx = None;
-                self.env_checking = false;
                 if !self.building {
                     self.status_text = "就绪".into();
                     self.status_level = StatusLevel::Normal;
@@ -1840,9 +1840,22 @@ impl eframe::App for NuitkaApp {
         self.poll_logs();
         self.render(ctx);
 
-        // 三体动画需要 ~60FPS (Python 里 QTimer 16ms)
-        let interval = if self.building { 16 } else { 250 };
-        ctx.request_repaint_after(Duration::from_millis(interval));
+        // 仅在有动画或后台任务时定时重绘; 空闲时交给输入事件驱动, 避免空转
+        let interval = if self.building {
+            Some(16) // 三体动画 ~60FPS
+        } else if self.rx.is_some()
+            || self.aux_rx.is_some()
+            || self.smart_rx.is_some()
+            || self.plugin_rx.is_some()
+            || self.status_timer.is_some()
+        {
+            Some(50) // 轮询后台结果
+        } else {
+            None
+        };
+        if let Some(ms) = interval {
+            ctx.request_repaint_after(Duration::from_millis(ms));
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

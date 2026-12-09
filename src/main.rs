@@ -34,24 +34,46 @@ fn load_cjk_font() -> Vec<u8> {
         .unwrap_or_default()
 }
 
+/// 窗口图标: 编译期嵌入 a.ico (含 16~256 多尺寸), 解码为 egui 需要的 RGBA
+fn window_icon() -> Option<egui::IconData> {
+    let img = image::load_from_memory(include_bytes!("../a.ico"))
+        .ok()?
+        .into_rgba8();
+    let (width, height) = img.dimensions();
+    Some(egui::IconData {
+        rgba: img.into_raw(),
+        width,
+        height,
+    })
+}
+
 fn main() -> eframe::Result<()> {
+    // 字体文件较大, 先把读取丢到后台, 与窗口/GL 初始化并行
+    let font = std::thread::spawn(load_cjk_font);
+    // 配置只读一次: 首帧前就是最终主题, 避免启动后再重建一次样式
+    let loaded = config::load_config_checked();
+    let palette = theme::palette(&loaded.cfg.theme);
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([1100.0, 720.0])
+        .with_min_inner_size([900.0, 640.0])
+        .with_title("Nuitka 打包工具");
+    if let Some(icon) = window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
+
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1100.0, 720.0])
-            .with_min_inner_size([900.0, 640.0])
-            .with_title("Nuitka 打包工具"),
+        viewport,
         ..Default::default()
     };
 
     eframe::run_native(
         "Nuitka 打包工具",
         options,
-        Box::new(|cc| {
-            // 首帧前的占位主题, 真实主题在 app.update 里按配置应用
-            theme::apply(&cc.egui_ctx, &theme::LIGHT);
+        Box::new(move |cc| {
+            theme::apply(&cc.egui_ctx, palette);
 
-            // 中文字体: 只读一个文件, 避免启动时多次 IO
-            let cjk = load_cjk_font();
+            let cjk = font.join().unwrap_or_default();
             if !cjk.is_empty() {
                 let mut fonts = egui::FontDefinitions::default();
                 fonts
@@ -70,7 +92,7 @@ fn main() -> eframe::Result<()> {
                 cc.egui_ctx.set_fonts(fonts);
             }
 
-            Ok(Box::new(app::NuitkaApp::new(cc)) as Box<dyn eframe::App>)
+            Ok(Box::new(app::NuitkaApp::new(loaded)) as Box<dyn eframe::App>)
         }),
     )
 }

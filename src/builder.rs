@@ -19,6 +19,11 @@ use regex::Regex;
 /// 活跃子进程 pid 列表
 static ACTIVE_PIDS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
+/// 取活跃进程表; 持锁期间只有 push/retain/drain, 一旦中毒直接沿用内部数据
+fn active_pids() -> std::sync::MutexGuard<'static, Vec<u32>> {
+    ACTIVE_PIDS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 // ---- 日志消息类型 ----
 
 #[derive(Debug, Clone)]
@@ -102,8 +107,12 @@ fn python_candidates() -> Vec<PathBuf> {
 pub fn resolve_python() -> Option<PathBuf> {
     static CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
     if let Some(c) = CACHE.get() { return c.clone(); }
-    let found = python_candidates().into_iter().find(|p| probe_nuitka(p))
-        .or_else(|| python_candidates().into_iter().next());
+    let cands = python_candidates();
+    let found = cands
+        .iter()
+        .find(|p| probe_nuitka(p))
+        .cloned()
+        .or_else(|| cands.into_iter().next());
     let _ = CACHE.set(found.clone());
     found
 }
@@ -490,7 +499,7 @@ pub fn run_process(
     };
 
     let pid = child.id();
-    { let mut pids = ACTIVE_PIDS.lock().unwrap(); pids.push(pid); }
+    { let mut pids = active_pids(); pids.push(pid); }
 
     // stdout 按字节读取 + lossy 解码, 编码问题不丢行
     if let Some(pipe) = child.stdout.take() {
@@ -553,7 +562,7 @@ pub fn run_process(
     }
 
     {
-        let mut pids = ACTIVE_PIDS.lock().unwrap();
+        let mut pids = active_pids();
         pids.retain(|p| *p != pid);
     }
 
@@ -561,7 +570,7 @@ pub fn run_process(
 }
 
 pub fn stop_all_builds() {
-    let mut pids = ACTIVE_PIDS.lock().unwrap();
+    let mut pids = active_pids();
     for pid in pids.drain(..) {
         #[cfg(windows)] kill_process_tree(pid);
         #[cfg(not(windows))] let _ = kill_dummy(pid);
