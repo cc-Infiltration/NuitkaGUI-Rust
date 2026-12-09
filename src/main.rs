@@ -34,7 +34,7 @@ fn load_cjk_font() -> Vec<u8> {
         .unwrap_or_default()
 }
 
-/// 窗口图标: 编译期嵌入 a.ico (含 16~256 多尺寸), 解码为 egui 需要的 RGBA
+/// 窗口图标: 编译期嵌入 a.ico, 解码为 egui 需要的 RGBA
 fn window_icon() -> Option<egui::IconData> {
     let img = image::load_from_memory(include_bytes!("../a.ico"))
         .ok()?

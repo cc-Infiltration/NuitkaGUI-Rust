@@ -1,5 +1,4 @@
 fn main() {
-    // 仅 Windows 目标: 把 a.ico 编进 PE 资源, 让 exe 在资源管理器里也显示图标
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

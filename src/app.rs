@@ -203,6 +203,7 @@ pub struct NuitkaApp {
     need_smart_plugins: bool,
     need_browse_script: bool,
     need_browse_output_dir: bool,
+    need_browse_icon: bool,
     /// 数据目录/文件页: 点击「添加」后需要调起系统选择器
     need_add_data_dir: bool,
     need_add_data_file: bool,
@@ -257,6 +258,7 @@ impl NuitkaApp {
             need_smart_plugins: false,
             need_browse_script: false,
             need_browse_output_dir: false,
+            need_browse_icon: false,
             need_add_data_dir: false,
             need_add_data_file: false,
         }
@@ -307,6 +309,25 @@ impl NuitkaApp {
         }
         if let Some(path) = dlg.pick_folder() {
             self.cfg.output_dir = path.to_string_lossy().to_string();
+        }
+    }
+
+    /// 选择程序图标 (.ico)
+    fn browse_icon(&mut self) {
+        let mut dlg = rfd::FileDialog::new()
+            .set_title("选择图标文件")
+            .add_filter("图标文件", &["ico"]);
+        // 优先定位到当前图标目录, 否则定位到主脚本目录
+        let cur = if self.cfg.icon.trim().is_empty() {
+            std::path::Path::new(self.cfg.script.trim()).parent()
+        } else {
+            std::path::Path::new(self.cfg.icon.trim()).parent()
+        };
+        if let Some(dir) = cur.filter(|p| p.is_dir()) {
+            dlg = dlg.set_directory(dir);
+        }
+        if let Some(path) = dlg.pick_file() {
+            self.cfg.icon = path.to_string_lossy().to_string();
         }
     }
 
@@ -991,6 +1012,7 @@ impl NuitkaApp {
             self.browse_output_dir();
             self.need_browse_output_dir = false;
         }
+        if self.need_browse_icon { self.browse_icon(); self.need_browse_icon = false; }
         if self.need_add_data_dir { self.add_data_dir(); self.need_add_data_dir = false; }
         if self.need_add_data_file { self.add_data_file(); self.need_add_data_file = false; }
         if self.need_save { let _ = config::save_config(&self.cfg); self.need_save = false; }
@@ -1104,8 +1126,9 @@ impl NuitkaApp {
                 self.lbl(ui, "输出文件名:");
                 let combo_w = 150.0;
                 let mode_label_w = 64.0;
+                // 一行共 4 个间距 (8*4) + 显式 12px 间隔, 都要从宽度里扣掉
                 let name_w =
-                    (total - LABEL_W - 8.0 - 12.0 - mode_label_w - 8.0 - combo_w).max(120.0);
+                    (total - LABEL_W - 32.0 - 12.0 - mode_label_w - combo_w).max(120.0);
                 ui.add_sized(
                     [name_w, ROW_H],
                     egui::TextEdit::singleline(&mut self.cfg.output_filename),
@@ -1189,11 +1212,17 @@ impl NuitkaApp {
     fn render_basic_tab(&mut self, ui: &mut egui::Ui) {
         let p = self.pal();
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
             ui.label(RichText::new("图标 (.ico):").color(p.label));
-            ui.add_space(4.0);
-            ui.add(egui::TextEdit::singleline(&mut self.cfg.icon).desired_width(f32::INFINITY));
-            ui.add_space(4.0);
-            self.secondary_btn(ui, "浏览...");
+            // 输入框必须显式算宽, 用 INFINITY 会把右侧按钮挤到屏幕外
+            let input_w = (ui.available_width() - 70.0 - 8.0).max(120.0);
+            ui.add_sized(
+                [input_w, 24.0],
+                egui::TextEdit::singleline(&mut self.cfg.icon),
+            );
+            if self.secondary_btn(ui, "浏览...").clicked() {
+                self.need_browse_icon = true;
+            }
         });
         ui.add_space(10.0);
 
@@ -1446,29 +1475,32 @@ impl NuitkaApp {
 
     fn render_meta_tab(&mut self, ui: &mut egui::Ui) {
         let p = self.pal();
+        // Grid 内的输入框按「面板宽 - 标签列 - 列间距」算死, 避免无限宽把行撑出面板
+        let input_w = (ui.available_width() - 92.0 - 14.0).max(160.0);
         egui::Grid::new("meta_grid")
             .num_columns(2)
+            .min_col_width(92.0)
             .spacing([14.0, 10.0])
             .show(ui, |ui| {
                 ui.label(RichText::new("公司名称:").color(p.label));
-                ui.add(egui::TextEdit::singleline(&mut self.cfg.company_name).desired_width(f32::INFINITY));
+                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.company_name));
                 ui.end_row();
                 ui.label(RichText::new("产品名称:").color(p.label));
-                ui.add(egui::TextEdit::singleline(&mut self.cfg.product_name).desired_width(f32::INFINITY));
+                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.product_name));
                 ui.end_row();
                 ui.label(RichText::new("文件版本:").color(p.label));
-                ui.add(egui::TextEdit::singleline(&mut self.cfg.file_version)
-                    .desired_width(200.0).hint_text("如 1.0.0"));
+                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.file_version)
+                    .hint_text("如 1.0.0"));
                 ui.end_row();
                 ui.label(RichText::new("产品版本:").color(p.label));
-                ui.add(egui::TextEdit::singleline(&mut self.cfg.product_version)
-                    .desired_width(200.0).hint_text("如 1.0.0"));
+                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.product_version)
+                    .hint_text("如 1.0.0"));
                 ui.end_row();
                 ui.label(RichText::new("文件描述:").color(p.label));
-                ui.add(egui::TextEdit::singleline(&mut self.cfg.file_description).desired_width(f32::INFINITY));
+                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.file_description));
                 ui.end_row();
                 ui.label(RichText::new("版权信息:").color(p.label));
-                ui.add(egui::TextEdit::singleline(&mut self.cfg.copyright).desired_width(f32::INFINITY));
+                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.copyright));
                 ui.end_row();
             });
         ui.add_space(10.0);
