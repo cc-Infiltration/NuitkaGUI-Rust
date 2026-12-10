@@ -5,7 +5,7 @@
 //! - `run_build`: 后台线程执行打包并逐行输出日志
 
 use std::path::PathBuf;
-use std::process::{Command, Stdio, Child};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -28,7 +28,10 @@ pub fn set_python_override(path: Option<PathBuf>) {
 }
 
 fn python_override() -> Option<PathBuf> {
-    PYTHON_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    PYTHON_OVERRIDE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// 取活跃进程表; 持锁期间只有 push/retain/drain, 一旦中毒直接沿用内部数据
@@ -67,16 +70,24 @@ fn probe_python(python: &std::path::Path) -> bool {
 
 /// py.exe 只是启动器, 换成它实际拉起的 python.exe 完整路径
 fn real_python(path: PathBuf) -> PathBuf {
-    if !path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("py.exe")) {
+    if !path
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("py.exe"))
+    {
         return path;
     }
     let mut c = Command::new(&path);
-    c.args(["-c", "import sys;print(sys.executable)"]).stdin(Stdio::null());
+    c.args(["-c", "import sys;print(sys.executable)"])
+        .stdin(Stdio::null());
     no_window(&mut c);
     match c.output() {
         Ok(o) if o.status.success() => {
             let p = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            if p.is_empty() { path } else { PathBuf::from(p) }
+            if p.is_empty() {
+                path
+            } else {
+                PathBuf::from(p)
+            }
         }
         _ => path,
     }
@@ -84,8 +95,11 @@ fn real_python(path: PathBuf) -> PathBuf {
 
 fn probe_zstandard(python: &std::path::Path) -> bool {
     let mut c = Command::new(python);
-    c.args(["-c", "import importlib.metadata as m;print(m.version('zstandard'))"])
-        .stdin(Stdio::null());
+    c.args([
+        "-c",
+        "import importlib.metadata as m;print(m.version('zstandard'))",
+    ])
+    .stdin(Stdio::null());
     no_window(&mut c);
     match c.output() {
         Ok(o) => o.status.success() && !String::from_utf8_lossy(&o.stdout).trim().is_empty(),
@@ -93,12 +107,34 @@ fn probe_zstandard(python: &std::path::Path) -> bool {
     }
 }
 
+/// 判断路径是否为可执行文件 (Windows 只看文件存在, Unix 还要求可执行位)
+fn is_executable(p: &std::path::Path) -> bool {
+    if !p.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(p)
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+/// 在 PATH 中查找可执行文件 (Windows 试 .exe, Unix 不拼扩展名)
 fn which(name: &str) -> Option<PathBuf> {
-    let path_var = std::env::var("PATH").ok()?;
-    for dir in path_var.split(';') {
-        for ext in ["", ".exe"] {
-            let p = PathBuf::from(dir).join(format!("{name}{ext}"));
-            if p.exists() { return Some(p); }
+    let path_var = std::env::var_os("PATH")?;
+    let exts: &[&str] = if cfg!(windows) { &["", ".exe"] } else { &[""] };
+    for dir in std::env::split_paths(&path_var) {
+        for ext in exts {
+            let p = dir.join(format!("{name}{ext}"));
+            if is_executable(&p) {
+                return Some(p);
+            }
         }
     }
     None
@@ -115,7 +151,9 @@ fn python_candidates() -> Vec<PathBuf> {
     };
     for name in names {
         if let Some(p) = which(name) {
-            if !cands.contains(&p) { cands.push(p); }
+            if !cands.contains(&p) {
+                cands.push(p);
+            }
         }
     }
     #[cfg(windows)]
@@ -123,12 +161,14 @@ fn python_candidates() -> Vec<PathBuf> {
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             let base = PathBuf::from(&local).join("Programs").join("Python");
             if let Ok(entries) = std::fs::read_dir(&base) {
-                let mut dirs: Vec<_> = entries.filter_map(|e| e.ok())
-                    .map(|e| e.path()).collect();
-                dirs.sort(); dirs.reverse();
+                let mut dirs: Vec<_> = entries.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+                dirs.sort();
+                dirs.reverse();
                 for d in dirs {
                     let exe = d.join("python.exe");
-                    if exe.exists() && !cands.contains(&exe) { cands.push(exe); }
+                    if exe.exists() && !cands.contains(&exe) {
+                        cands.push(exe);
+                    }
                 }
             }
         }
@@ -139,9 +179,13 @@ fn python_candidates() -> Vec<PathBuf> {
 /// 返回可运行 `python -m nuitka` 的真实解释器路径
 pub fn resolve_python() -> Option<PathBuf> {
     // 手选优先: 直接用完整路径, 不管它装在什么位置
-    if let Some(p) = python_override() { return Some(p); }
+    if let Some(p) = python_override() {
+        return Some(p);
+    }
     static CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
-    if let Some(c) = CACHE.get() { return c.clone(); }
+    if let Some(c) = CACHE.get() {
+        return c.clone();
+    }
     let cands: Vec<PathBuf> = python_candidates().into_iter().map(real_python).collect();
     // 按优先级取第一个能正常执行的解释器, 而不是"碰巧装了 Nuitka 的那个",
     // 否则环境检查和实际构建可能落在两套不同的 Python 上
@@ -168,23 +212,39 @@ pub fn parse_version(text: &str) -> Option<String> {
 // ---- extra_args 黑名单过滤 ----
 
 static EXTRA_ARGS_BLOCKLIST: &[&str] = &[
-    "--standalone", "--onefile", "--module",
-    "--output-dir", "--output-filename",
-    "--enable-console", "--windows-console-mode",
+    "--standalone",
+    "--onefile",
+    "--module",
+    "--output-dir",
+    "--output-filename",
+    "--enable-console",
+    "--windows-console-mode",
     "--windows-icon-from-ico",
-    "--enable-plugin", "--disable-plugin",
-    "--lto", "--jobs", "--assume-yes-for-downloads", "--remove-output",
-    "--include-data-dir", "--include-data-files",
-    "--include-package", "--include-module", "--nofollow-import-to",
-    "--company-name", "--product-name",
-    "--file-version", "--product-version",
-    "--file-description", "--copyright",
+    "--enable-plugin",
+    "--disable-plugin",
+    "--lto",
+    "--jobs",
+    "--assume-yes-for-downloads",
+    "--remove-output",
+    "--include-data-dir",
+    "--include-data-files",
+    "--include-package",
+    "--include-module",
+    "--nofollow-import-to",
+    "--company-name",
+    "--product-name",
+    "--file-version",
+    "--product-version",
+    "--file-description",
+    "--copyright",
 ];
 
 /// 按空白与双引号拆分命令行参数
 pub fn split_extra(text: &str) -> Vec<String> {
     let t = text.trim();
-    if t.is_empty() { return Vec::new(); }
+    if t.is_empty() {
+        return Vec::new();
+    }
     let mut result = Vec::new();
     let mut cur = String::new();
     let mut in_quote = false;
@@ -192,12 +252,16 @@ pub fn split_extra(text: &str) -> Vec<String> {
         match c {
             '"' => in_quote = !in_quote,
             ' ' if !in_quote => {
-                if !cur.is_empty() { result.push(std::mem::take(&mut cur)); }
+                if !cur.is_empty() {
+                    result.push(std::mem::take(&mut cur));
+                }
             }
             _ => cur.push(c),
         }
     }
-    if !cur.is_empty() { result.push(cur); }
+    if !cur.is_empty() {
+        result.push(cur);
+    }
     result
 }
 
@@ -212,13 +276,12 @@ pub fn filter_extra_args(args: &[String]) -> (Vec<String>, Vec<String>) {
             let flag_name = arg.split('=').next().unwrap_or(arg);
             if EXTRA_ARGS_BLOCKLIST.contains(&flag_name) {
                 blocked.push(flag_name.to_string());
-                if !arg.contains('=')
-                    && i + 1 < args.len()
-                    && !args[i + 1].starts_with("--")
-                {
-                    i += 2; continue;
+                if !arg.contains('=') && i + 1 < args.len() && !args[i + 1].starts_with("--") {
+                    i += 2;
+                    continue;
                 }
-                i += 1; continue;
+                i += 1;
+                continue;
             }
         }
         filtered.push(arg.clone());
@@ -271,10 +334,7 @@ pub fn analyze_duplicate_extra_args(extra_text: &str) -> Vec<ExtraArgIssue> {
         }
         let flag = a.split('=').next().unwrap_or(a).to_string();
         let mut form = a.clone();
-        if !a.contains('=')
-            && i + 1 < args.len()
-            && !args[i + 1].starts_with('-')
-        {
+        if !a.contains('=') && i + 1 < args.len() && !args[i + 1].starts_with('-') {
             form = format!("{} {}", a, args[i + 1]);
             i += 2;
         } else {
@@ -345,26 +405,35 @@ pub struct BuildConfig {
     pub extra_args: String,
 }
 
+#[cfg(windows)]
 use crate::config::sanitize_version;
 
 pub fn build_command(cfg: &BuildConfig) -> (Vec<String>, Vec<String>) {
     let python = match resolve_python() {
-        Some(p) => p, None => return (Vec::new(), Vec::new()),
+        Some(p) => p,
+        None => return (Vec::new(), Vec::new()),
     };
     let mut cmd: Vec<String> = vec![
         python.to_string_lossy().into_owned(),
-        "-m".into(), "nuitka".into(),
+        "-m".into(),
+        "nuitka".into(),
     ];
 
     match cfg.mode.as_str() {
         "module" => cmd.push("--module".into()),
         _ => {
             cmd.push("--standalone".into());
-            if cfg.mode == "onefile" { cmd.push("--onefile".into()); }
+            if cfg.mode == "onefile" {
+                cmd.push("--onefile".into());
+            }
         }
     }
-    if !cfg.output_dir.is_empty() { cmd.push(format!("--output-dir={}", cfg.output_dir)); }
-    if !cfg.output_filename.is_empty() { cmd.push(format!("--output-filename={}", cfg.output_filename)); }
+    if !cfg.output_dir.is_empty() {
+        cmd.push(format!("--output-dir={}", cfg.output_dir));
+    }
+    if !cfg.output_filename.is_empty() {
+        cmd.push(format!("--output-filename={}", cfg.output_filename));
+    }
 
     #[cfg(windows)]
     {
@@ -374,22 +443,47 @@ pub fn build_command(cfg: &BuildConfig) -> (Vec<String>, Vec<String>) {
 
     if !cfg.icon.is_empty() {
         #[cfg(windows)]
-        cmd.push(format!("--windows-icon-from-ico={}", cfg.icon));
-        let icon_name = std::path::Path::new(&cfg.icon)
-            .file_name().and_then(|n| n.to_str()).unwrap_or("a.ico");
-        cmd.push(format!("--include-data-files={}={}", cfg.icon, icon_name));
+        {
+            cmd.push(format!("--windows-icon-from-ico={}", cfg.icon));
+            let icon_name = std::path::Path::new(&cfg.icon)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("a.ico");
+            cmd.push(format!("--include-data-files={}={}", cfg.icon, icon_name));
+        }
+        // Linux 下 Nuitka 只支持把图标嵌入可执行文件, 作为桌面图标使用
+        #[cfg(not(windows))]
+        cmd.push(format!("--linux-icon={}", cfg.icon));
     }
 
-    for p in &cfg.plugins { cmd.push(format!("--enable-plugin={p}")); }
-    if cfg.lto == "yes" || cfg.lto == "no" { cmd.push(format!("--lto={}", cfg.lto)); }
-    if cfg.jobs > 1 { cmd.push(format!("--jobs={}", cfg.jobs)); }
+    for p in &cfg.plugins {
+        cmd.push(format!("--enable-plugin={p}"));
+    }
+    if cfg.lto == "yes" || cfg.lto == "no" {
+        cmd.push(format!("--lto={}", cfg.lto));
+    }
+    if cfg.jobs > 1 {
+        cmd.push(format!("--jobs={}", cfg.jobs));
+    }
     cmd.push("--assume-yes-for-downloads".into());
-    if cfg.remove_output { cmd.push("--remove-output".into()); }
-    for d in &cfg.data_dirs { cmd.push(format!("--include-data-dir={d}")); }
-    for f in &cfg.data_files { cmd.push(format!("--include-data-files={f}")); }
-    for p in &cfg.include_packages { cmd.push(format!("--include-package={p}")); }
-    for m in &cfg.include_modules { cmd.push(format!("--include-module={m}")); }
-    for m in &cfg.exclude_modules { cmd.push(format!("--nofollow-import-to={m}")); }
+    if cfg.remove_output {
+        cmd.push("--remove-output".into());
+    }
+    for d in &cfg.data_dirs {
+        cmd.push(format!("--include-data-dir={d}"));
+    }
+    for f in &cfg.data_files {
+        cmd.push(format!("--include-data-files={f}"));
+    }
+    for p in &cfg.include_packages {
+        cmd.push(format!("--include-package={p}"));
+    }
+    for m in &cfg.include_modules {
+        cmd.push(format!("--include-module={m}"));
+    }
+    for m in &cfg.exclude_modules {
+        cmd.push(format!("--nofollow-import-to={m}"));
+    }
 
     #[cfg(windows)]
     {
@@ -398,16 +492,26 @@ pub fn build_command(cfg: &BuildConfig) -> (Vec<String>, Vec<String>) {
             (&cfg.product_name, "product_name", "--product-name"),
             (&cfg.file_version, "file_version", "--file-version"),
             (&cfg.product_version, "product_version", "--product-version"),
-            (&cfg.file_description, "file_description", "--file-description"),
+            (
+                &cfg.file_description,
+                "file_description",
+                "--file-description",
+            ),
             (&cfg.copyright, "copyright", "--copyright"),
         ];
         for (val, key, flag) in meta {
             let v = val.trim();
-            if v.is_empty() { continue; }
+            if v.is_empty() {
+                continue;
+            }
             let v = if *key == "file_version" || *key == "product_version" {
                 sanitize_version(v)
-            } else { v.to_string() };
-            if !v.is_empty() { cmd.push(format!("{flag}={v}")); }
+            } else {
+                v.to_string()
+            };
+            if !v.is_empty() {
+                cmd.push(format!("{flag}={v}"));
+            }
         }
     }
 
@@ -416,12 +520,16 @@ pub fn build_command(cfg: &BuildConfig) -> (Vec<String>, Vec<String>) {
     cmd.extend(filtered);
 
     let script = cfg.script.trim();
-    if !script.is_empty() { cmd.push(script.to_string()); }
+    if !script.is_empty() {
+        cmd.push(script.to_string());
+    }
     (cmd, blocked)
 }
 
 pub fn mask_path_arg(arg: &str) -> String {
-    if arg.is_empty() { return arg.to_string(); }
+    if arg.is_empty() {
+        return arg.to_string();
+    }
     if let Some(idx) = arg.find('=') {
         let (flag, val) = arg.split_at(idx);
         let val = &val[1..];
@@ -434,7 +542,11 @@ pub fn mask_path_arg(arg: &str) -> String {
     }
     if arg.contains('/') || arg.contains('\\') {
         let p = std::path::Path::new(arg);
-        return p.file_name().and_then(|n| n.to_str()).unwrap_or(arg).to_string();
+        return p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(arg)
+            .to_string();
     }
     arg.to_string()
 }
@@ -461,7 +573,9 @@ fn clean_output_line(raw: &str) -> String {
                 chars.next();
                 while let Some(&n) = chars.peek() {
                     chars.next();
-                    if ('@'..='~').contains(&n) { break; }
+                    if ('@'..='~').contains(&n) {
+                        break;
+                    }
                 }
             }
         } else if c != '\x07' {
@@ -472,7 +586,11 @@ fn clean_output_line(raw: &str) -> String {
 }
 
 /// 子进程退出后取完读线程剩余输出, 否则最后一批报错行会随通道丢弃。
-fn drain_remaining(tx: &Sender<LogMsg>, read_rx: &crossbeam_channel::Receiver<String>, idle: Duration) {
+fn drain_remaining(
+    tx: &Sender<LogMsg>,
+    read_rx: &crossbeam_channel::Receiver<String>,
+    idle: Duration,
+) {
     loop {
         match read_rx.recv_timeout(idle) {
             Ok(l) => {
@@ -486,14 +604,82 @@ fn drain_remaining(tx: &Sender<LogMsg>, read_rx: &crossbeam_channel::Receiver<St
     }
 }
 
+/// 按字节块读取子进程输出, 把 `\r` / `\n` / `\r\n` 都当作行分隔符
+/// (等价 Python 的 universal newlines)。
+///
+/// Nuitka / pip 下载资源时用 `\r` 刷新同一行进度条且不带 `\n`, 若只按 `\n`
+/// 切分 (`BufReader::read_until`) 会一直阻塞到缓冲区满才吐出一大段, 表现为
+/// "日志卡死"; 一旦吐出又可能因缓冲边界截断使进度显示错乱 (如 `%5`)。
+fn pump_lines(pipe: impl std::io::Read, tx: Sender<String>) {
+    use std::io::{BufReader, Read};
+    let mut r = BufReader::new(pipe);
+    let mut pending: Vec<u8> = Vec::with_capacity(8192);
+    let mut chunk = [0u8; 4096];
+    loop {
+        match r.read(&mut chunk) {
+            Ok(0) => break, // EOF
+            Ok(n) => {
+                pending.extend_from_slice(&chunk[..n]);
+                let mut start = 0usize;
+                let mut i = 0usize;
+                while i < pending.len() {
+                    let b = pending[i];
+                    if b == b'\r' || b == b'\n' {
+                        let line = &pending[start..i];
+                        if !line.is_empty() {
+                            let _ = tx.send(String::from_utf8_lossy(line).into_owned());
+                        }
+                        // 吞掉 \r\n 的第二个字节, 避免在两行之间插入空行
+                        if b == b'\r' && i + 1 < pending.len() && pending[i + 1] == b'\n' {
+                            i += 2;
+                        } else {
+                            i += 1;
+                        }
+                        start = i;
+                    } else {
+                        i += 1;
+                    }
+                }
+                if start > 0 {
+                    pending.drain(..start);
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    // flush 末尾未换行的残余
+    if !pending.is_empty() {
+        let _ = tx.send(String::from_utf8_lossy(&pending).into_owned());
+    }
+}
+
 #[cfg(windows)]
 fn kill_process_tree(pid: u32) {
     let windir = std::env::var("windir").unwrap_or_else(|_| r"C:\Windows".into());
-    let taskkill = std::path::Path::new(&windir).join("System32").join("taskkill.exe");
+    let taskkill = std::path::Path::new(&windir)
+        .join("System32")
+        .join("taskkill.exe");
     let mut c = Command::new(&taskkill);
-    c.args(["/T", "/F", "/PID", &pid.to_string()]).stdin(Stdio::null());
+    c.args(["/T", "/F", "/PID", &pid.to_string()])
+        .stdin(Stdio::null());
     no_window(&mut c);
     let _ = c.output();
+}
+
+/// Unix: 子进程以自身 pid 为进程组号启动, 负号表示给整个进程组发信号
+#[cfg(not(windows))]
+fn kill_process_tree(pid: u32) {
+    for sig in ["-TERM", "-KILL"] {
+        let _ = Command::new("kill")
+            .arg(sig)
+            .arg("--")
+            .arg(format!("-{pid}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        thread::sleep(Duration::from_millis(200));
+    }
 }
 
 pub fn run_process(
@@ -508,8 +694,12 @@ pub fn run_process(
     let (read_tx, read_rx) = unbounded::<String>();
 
     let mut command = Command::new(&cmd[0]);
-    if cmd.len() > 1 { command.args(&cmd[1..]); }
-    if let Some(c) = cwd { command.current_dir(c); }
+    if cmd.len() > 1 {
+        command.args(&cmd[1..]);
+    }
+    if let Some(c) = cwd {
+        command.current_dir(c);
+    }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     // 只统一 stdout/stderr 编码; 不要开 PYTHONUTF8, 否则 scons 会用 UTF-8
     // 解码 cl.exe 的代码页 936 输出, 中文变成 \xb9\xa4 这类乱码。
@@ -525,61 +715,52 @@ pub fn run_process(
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
         command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
     }
+    // Unix: 自成进程组, 取消时能把 Nuitka / scons 子孙进程一起结束
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
 
     let mut child = match command.spawn() {
         Ok(c) => c,
         Err(e) => {
             let _ = tx.send(LogMsg::Error(format!("无法启动命令: {e}")));
-            if report_done { let _ = tx.send(LogMsg::Done(-1)); }
+            if report_done {
+                let _ = tx.send(LogMsg::Done(-1));
+            }
             return -1;
         }
     };
 
     let pid = child.id();
-    { let mut pids = active_pids(); pids.push(pid); }
+    {
+        let mut pids = active_pids();
+        pids.push(pid);
+    }
 
-    // stdout 按字节读取 + lossy 解码, 编码问题不丢行
+    // stdout/stderr 按 \r / \n 分割成行 (等价 Python universal newlines),
+    // 下载进度条用 \r 刷新不带 \n 时也能及时读出, 避免日志卡死。
     if let Some(pipe) = child.stdout.take() {
         let tx = read_tx.clone();
-        thread::spawn(move || {
-            use std::io::{BufRead, BufReader};
-            let mut r = BufReader::new(pipe);
-            let mut buf = Vec::new();
-            loop {
-                buf.clear();
-                match r.read_until(b'\n', &mut buf) {
-                    Ok(0) => break,
-                    Ok(_) => { let _ = tx.send(String::from_utf8_lossy(&buf).into_owned()); }
-                    Err(_) => break,
-                }
-            }
-        });
+        thread::spawn(move || pump_lines(pipe, tx));
     }
     if let Some(pipe) = child.stderr.take() {
         let tx = read_tx;
-        thread::spawn(move || {
-            use std::io::{BufRead, BufReader};
-            let mut r = BufReader::new(pipe);
-            let mut buf = Vec::new();
-            loop {
-                buf.clear();
-                match r.read_until(b'\n', &mut buf) {
-                    Ok(0) => break,
-                    Ok(_) => { let _ = tx.send(String::from_utf8_lossy(&buf).into_owned()); }
-                    Err(_) => break,
-                }
-            }
-        });
+        thread::spawn(move || pump_lines(pipe, tx));
     }
 
+    let exit_code: i32;
     loop {
         if stop.load(Ordering::Relaxed) {
-            #[cfg(windows)] kill_process_tree(pid);
-            #[cfg(not(windows))] let _ = child.kill();
+            kill_process_tree(pid);
             let _ = child.wait();
             // 先取完剩余输出再通知界面, 避免丢最后几行
             drain_remaining(tx, &read_rx, Duration::from_millis(200));
-            if report_done { let _ = tx.send(LogMsg::Done(-2)); }
+            if report_done {
+                let _ = tx.send(LogMsg::Done(-2));
+            }
+            exit_code = -2;
             break;
         }
         if let Ok(Some(status)) = child.try_wait() {
@@ -589,11 +770,14 @@ pub fn run_process(
             if report_done {
                 let _ = tx.send(LogMsg::Done(code));
             }
+            exit_code = code;
             break;
         }
         while let Ok(l) = read_rx.try_recv() {
             let l = clean_output_line(&l);
-            if !l.trim().is_empty() { let _ = tx.send(LogMsg::Line(l)); }
+            if !l.trim().is_empty() {
+                let _ = tx.send(LogMsg::Line(l));
+            }
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -603,33 +787,62 @@ pub fn run_process(
         pids.retain(|p| *p != pid);
     }
 
-    if stop.load(Ordering::Relaxed) { -2 } else { 0 }
+    exit_code
 }
 
 pub fn stop_all_builds() {
     let mut pids = active_pids();
     for pid in pids.drain(..) {
-        #[cfg(windows)] kill_process_tree(pid);
-        #[cfg(not(windows))] let _ = kill_dummy(pid);
+        kill_process_tree(pid);
     }
 }
 
-#[cfg(not(windows))]
-fn kill_dummy(_pid: u32) {}
+/// Debian/Ubuntu 的 Python 受 PEP 668 (externally-managed) 保护, 系统级 pip
+/// 安装会被拒绝。检测到 EXTERNALLY-MANAGED 标记时补上 --break-system-packages。
+pub fn pip_extra_flags(python: &std::path::Path) -> Vec<String> {
+    if cfg!(windows) {
+        return Vec::new();
+    }
+    let mut c = Command::new(python);
+    c.args(["-c", "import sysconfig;print(sysconfig.get_path('stdlib'))"])
+        .stdin(Stdio::null());
+    no_window(&mut c);
+    let Ok(o) = c.output() else { return Vec::new() };
+    if !o.status.success() { return Vec::new(); }
+    let stdlib = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    if stdlib.is_empty() { return Vec::new(); }
+    if std::path::Path::new(&stdlib).join("EXTERNALLY-MANAGED").exists() {
+        vec!["--break-system-packages".into()]
+    } else {
+        Vec::new()
+    }
+}
 
 pub fn ensure_onefile_compression(
     python: &std::path::Path,
     tx: &Sender<LogMsg>,
     stop: Arc<AtomicBool>,
 ) -> bool {
-    if probe_zstandard(python) { return true; }
+    if probe_zstandard(python) {
+        return true;
+    }
     let _ = tx.send(LogMsg::Warn(
-        "[环境] 缺少 onefile 压缩依赖 zstandard, 正在自动安装...".into()
+        "[环境] 缺少 onefile 压缩依赖 zstandard, 正在自动安装...".into(),
     ));
-    let cmd = vec![
+    let mut cmd = vec![
         python.to_string_lossy().into_owned(),
-        "-m".into(), "pip".into(), "install".into(), "zstandard".into(),
+        "-m".into(),
+        "pip".into(),
+        "install".into(),
     ];
+    let pep = pip_extra_flags(python);
+    if !pep.is_empty() {
+        let _ = tx.send(LogMsg::Warn(
+            "[环境] 系统 Python 受 PEP 668 管理, 使用 --break-system-packages 安装".into(),
+        ));
+    }
+    cmd.extend(pep);
+    cmd.push("zstandard".into());
     let code = run_process(&cmd, None, tx, stop.clone(), false, &[]);
     if stop.load(Ordering::Relaxed) {
         let _ = tx.send(LogMsg::Error("[已取消] 停止安装 zstandard".into()));
@@ -638,7 +851,9 @@ pub fn ensure_onefile_compression(
     if code == 0 && probe_zstandard(python) {
         let _ = tx.send(LogMsg::Ok("[环境] zstandard 安装完成".into()));
     } else {
-        let _ = tx.send(LogMsg::Warn("[环境] zstandard 安装失败, 本次生成未压缩产物".into()));
+        let _ = tx.send(LogMsg::Warn(
+            "[环境] zstandard 安装失败, 本次生成未压缩产物".into(),
+        ));
     }
     true
 }
@@ -739,11 +954,7 @@ fn build_env(cfg: &BuildConfig, python: &str, tx: &Sender<LogMsg>) -> Vec<(Strin
     envs
 }
 
-pub fn run_build(
-    cfg: BuildConfig,
-    tx: Sender<LogMsg>,
-    stop: Arc<AtomicBool>,
-) {
+pub fn run_build(cfg: BuildConfig, tx: Sender<LogMsg>, stop: Arc<AtomicBool>) {
     let script = cfg.script.trim();
     if !script.is_empty() && !std::path::Path::new(script).exists() {
         let _ = tx.send(LogMsg::Error(format!(
@@ -753,9 +964,7 @@ pub fn run_build(
         return;
     }
     if !cfg.icon.is_empty() && !std::path::Path::new(&cfg.icon).exists() {
-        let _ = tx.send(LogMsg::Error(format!(
-            "图标文件不存在 ({})", cfg.icon
-        )));
+        let _ = tx.send(LogMsg::Error(format!("图标文件不存在 ({})", cfg.icon)));
         let _ = tx.send(LogMsg::Done(-1));
         return;
     }
@@ -763,7 +972,7 @@ pub fn run_build(
     let (cmd, blocked) = build_command(&cfg);
     if cmd.is_empty() {
         let _ = tx.send(LogMsg::Error(
-            "找不到可用的 Python 解释器 (需已安装 Nuitka)".into()
+            "找不到可用的 Python 解释器 (需已安装 Nuitka)".into(),
         ));
         let _ = tx.send(LogMsg::Done(-1));
         return;

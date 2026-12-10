@@ -64,11 +64,21 @@ pub struct Config {
     pub python: String,
 }
 
-fn default_mode() -> String { "onefile".into() }
-fn default_true() -> bool { true }
-fn default_lto() -> String { "auto".into() }
-fn default_jobs() -> u32 { 4 }
-fn default_theme() -> String { "light".into() }
+fn default_mode() -> String {
+    "onefile".into()
+}
+fn default_true() -> bool {
+    true
+}
+fn default_lto() -> String {
+    "auto".into()
+}
+fn default_jobs() -> u32 {
+    4
+}
+fn default_theme() -> String {
+    "light".into()
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -133,7 +143,10 @@ pub struct LoadOutcome {
 pub fn load_config_checked() -> LoadOutcome {
     let path = config_path();
     if !path.exists() {
-        return LoadOutcome { cfg: Config::default(), warning: None };
+        return LoadOutcome {
+            cfg: Config::default(),
+            warning: None,
+        };
     }
     let raw = match std::fs::read(&path) {
         Ok(r) => r,

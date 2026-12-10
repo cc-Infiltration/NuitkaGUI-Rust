@@ -13,15 +13,15 @@ pub struct Palette {
     pub name: &'static str,
 
     // ---- QMainWindow / QGroupBox ----
-    pub win_bg: Color32,             // QMainWindow background
-    pub group_bg: Color32,           // QGroupBox background
-    pub group_border: Color32,       // QGroupBox border
-    pub group_title: Color32,        // QGroupBox::title color
+    pub win_bg: Color32,       // QMainWindow background
+    pub group_bg: Color32,     // QGroupBox background
+    pub group_border: Color32, // QGroupBox border
+    pub group_title: Color32,  // QGroupBox::title color
 
     // ---- 文字 ----
-    pub text: Color32,               // QWidget color
-    pub label: Color32,              // QLabel color
-    pub hint: Color32,               // QLabel[hint="true"]
+    pub text: Color32,  // QWidget color
+    pub label: Color32, // QLabel color
+    pub hint: Color32,  // QLabel[hint="true"]
 
     // ---- 输入框 QLineEdit / QComboBox / QSpinBox ----
     pub input_bg: Color32,
@@ -205,16 +205,24 @@ pub static DARK: Palette = Palette {
 };
 
 pub fn palette(name: &str) -> &'static Palette {
-    if name == "dark" { &DARK } else { &LIGHT }
+    if name == "dark" {
+        &DARK
+    } else {
+        &LIGHT
+    }
 }
 
 /// 应用调色板到 egui 全局样式 (Visuals + 字号)
 pub fn apply(ctx: &egui::Context, p: &Palette) {
-    let mut v = if p.name == "dark" { egui::Visuals::dark() } else { egui::Visuals::light() };
+    let mut v = if p.name == "dark" {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
 
     v.override_text_color = Some(p.text);
     v.panel_fill = p.win_bg;
-    v.window_fill = p.pane_bg;      // QMenu / QMessageBox 背景
+    v.window_fill = p.pane_bg; // QMenu / QMessageBox 背景
     v.extreme_bg_color = p.input_bg;
     v.faint_bg_color = p.group_bg;
     v.window_stroke = Stroke::new(1.0_f32, p.pane_border);
@@ -252,11 +260,23 @@ pub fn apply(ctx: &egui::Context, p: &Palette) {
 
     // 字号: QSS 9.5pt ≈ 12.7px
     let mut text_styles = std::collections::BTreeMap::new();
-    text_styles.insert(TextStyle::Heading, FontId::new(15.0, FontFamily::Proportional));
+    text_styles.insert(
+        TextStyle::Heading,
+        FontId::new(15.0, FontFamily::Proportional),
+    );
     text_styles.insert(TextStyle::Body, FontId::new(13.0, FontFamily::Proportional));
-    text_styles.insert(TextStyle::Button, FontId::new(13.0, FontFamily::Proportional));
-    text_styles.insert(TextStyle::Small, FontId::new(11.0, FontFamily::Proportional));
-    text_styles.insert(TextStyle::Monospace, FontId::new(12.5, FontFamily::Monospace));
+    text_styles.insert(
+        TextStyle::Button,
+        FontId::new(13.0, FontFamily::Proportional),
+    );
+    text_styles.insert(
+        TextStyle::Small,
+        FontId::new(11.0, FontFamily::Proportional),
+    );
+    text_styles.insert(
+        TextStyle::Monospace,
+        FontId::new(12.5, FontFamily::Monospace),
+    );
 
     ctx.style_mut(|style| {
         style.visuals = v;

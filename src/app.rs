@@ -17,61 +17,82 @@ use crate::theme::{self, Palette};
 // ============= 插件列表 (对齐 app.py PLUGIN_GROUPS) =============
 
 const PLUGIN_GROUPS: &[(&str, &[(&str, &str)])] = &[
-    ("GUI / 图形界面", &[
-        ("pyside6", "PySide6 (Qt for Python) 应用"),
-        ("pyside2", "PySide2 (Qt for Python) 应用"),
-        ("pyqt6", "PyQt6 应用"),
-        ("pyqt5", "PyQt5 应用"),
-        ("tk-inter", "Tkinter 界面 (自动包含 TCL 运行库)"),
-        ("kivy", "Kivy 多媒体应用"),
-        ("glfw", "GLFW OpenGL 窗口程序"),
-        ("pywebview", "pywebview 轻量级网页界面"),
-        ("gi", "GTK / PyGObject (gi) 应用"),
-        ("pmw-freezer", "Pmw (Tkinter 组件库) 应用"),
-        ("no-qt", "目标程序完全不依赖 Qt 时使用, 排除 Qt 相关处理"),
-    ]),
-    ("压缩 / 兼容", &[
-        ("upx", "UPX 压缩可执行文件 (需先安装 UPX, 未安装时选项标红)"),
-        ("anti-bloat", "剔除冗余依赖与警告噪音, 减小体积、加快编译"),
-        ("dll-files", "按第三方包配置自动打入相关 dll; 可能增大产物体积, 谨慎使用"),
-        ("delvewheel", "修复 delvewheel 打包的 wheel (含外部 dll)"),
-        ("enum-compat", "enum34 兼容补丁 (仅旧依赖需要)"),
-        ("dill-compat", "dill 序列化兼容支持"),
-        ("pbr-compat", "pbr 打包兼容支持"),
-    ]),
-    ("数据科学 / 机器学习", &[
-        ("numpy", "NumPy 数值计算库"),
-        ("matplotlib", "Matplotlib 绘图库"),
-        ("tensorflow", "TensorFlow 深度学习框架"),
-        ("torch", "PyTorch 深度学习框架"),
-        ("torch-hub", "PyTorch Hub 预训练模型下载"),
-        ("torch-jit", "PyTorch JIT (TorchScript) 模型"),
-        ("transformers", "Hugging Face Transformers 模型"),
-        ("spacy", "spaCy 自然语言处理库"),
-    ]),
-    ("并发 / 网络", &[
-        ("trio", "Trio 异步框架"),
-        ("gevent", "gevent 协程库"),
-        ("eventlet", "eventlet 协程库"),
-        ("multiprocessing", "multiprocessing 多进程 (用到多进程时勾选)"),
-        ("playwright", "Playwright 浏览器自动化"),
-    ]),
-    ("内部 / 高级", &[
-        ("pylint-warnings", "遵循 pylint 注释控制隐式导入"),
-        ("pkg-resources", "pkg_resources 入口点 (entry points) 支持"),
-        ("options-nanny", "检查 Nuitka 选项组合是否合理"),
-        ("implicit-imports", "允许插件声明隐式导入 (调试缺失模块用)"),
-        ("source-inclusion", "将源码包含进产物, 便于回溯调试"),
-        ("data-files", "自动包含已安装包内的数据文件"),
-    ]),
+    (
+        "GUI / 图形界面",
+        &[
+            ("pyside6", "PySide6 (Qt for Python) 应用"),
+            ("pyside2", "PySide2 (Qt for Python) 应用"),
+            ("pyqt6", "PyQt6 应用"),
+            ("pyqt5", "PyQt5 应用"),
+            ("tk-inter", "Tkinter 界面 (自动包含 TCL 运行库)"),
+            ("kivy", "Kivy 多媒体应用"),
+            ("glfw", "GLFW OpenGL 窗口程序"),
+            ("pywebview", "pywebview 轻量级网页界面"),
+            ("gi", "GTK / PyGObject (gi) 应用"),
+            ("pmw-freezer", "Pmw (Tkinter 组件库) 应用"),
+            ("no-qt", "目标程序完全不依赖 Qt 时使用, 排除 Qt 相关处理"),
+        ],
+    ),
+    (
+        "压缩 / 兼容",
+        &[
+            ("upx", "UPX 压缩可执行文件 (需先安装 UPX, 未安装时选项标红)"),
+            ("anti-bloat", "剔除冗余依赖与警告噪音, 减小体积、加快编译"),
+            (
+                "dll-files",
+                "按第三方包配置自动打入相关 dll; 可能增大产物体积, 谨慎使用",
+            ),
+            ("delvewheel", "修复 delvewheel 打包的 wheel (含外部 dll)"),
+            ("enum-compat", "enum34 兼容补丁 (仅旧依赖需要)"),
+            ("dill-compat", "dill 序列化兼容支持"),
+            ("pbr-compat", "pbr 打包兼容支持"),
+        ],
+    ),
+    (
+        "数据科学 / 机器学习",
+        &[
+            ("numpy", "NumPy 数值计算库"),
+            ("matplotlib", "Matplotlib 绘图库"),
+            ("tensorflow", "TensorFlow 深度学习框架"),
+            ("torch", "PyTorch 深度学习框架"),
+            ("torch-hub", "PyTorch Hub 预训练模型下载"),
+            ("torch-jit", "PyTorch JIT (TorchScript) 模型"),
+            ("transformers", "Hugging Face Transformers 模型"),
+            ("spacy", "spaCy 自然语言处理库"),
+        ],
+    ),
+    (
+        "并发 / 网络",
+        &[
+            ("trio", "Trio 异步框架"),
+            ("gevent", "gevent 协程库"),
+            ("eventlet", "eventlet 协程库"),
+            (
+                "multiprocessing",
+                "multiprocessing 多进程 (用到多进程时勾选)",
+            ),
+            ("playwright", "Playwright 浏览器自动化"),
+        ],
+    ),
+    (
+        "内部 / 高级",
+        &[
+            ("pylint-warnings", "遵循 pylint 注释控制隐式导入"),
+            ("pkg-resources", "pkg_resources 入口点 (entry points) 支持"),
+            ("options-nanny", "检查 Nuitka 选项组合是否合理"),
+            ("implicit-imports", "允许插件声明隐式导入 (调试缺失模块用)"),
+            ("source-inclusion", "将源码包含进产物, 便于回溯调试"),
+            ("data-files", "自动包含已安装包内的数据文件"),
+        ],
+    ),
 ];
 
-// ============= 组件: GroupBox (QGroupBox 复刻) =============
+// ============= GroupBox =============
 // QSS: margin-top:14px 留出标题空间, title 浮在边框上, 圆角 8px
 
 fn group_box(ui: &mut egui::Ui, p: &Palette, title: &str, content: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(8.0);
-    // 组框宽度铺满父容器 (Qt: GroupBox 在 QVBoxLayout 中自动横向拉伸)
+    // 组框宽度铺满父容器
     let full_w = ui.available_width();
 
     ui.horizontal(|ui| {
@@ -91,7 +112,7 @@ fn group_box(ui: &mut egui::Ui, p: &Palette, title: &str, content: impl FnOnce(&
         });
 }
 
-// ============= 三体动画指示器 (复刻 app.py ThreeBodyIndicator) =============
+// ============= 三体动画指示器 =============
 //
 // 三点构成三角形整体自转, 各点沿径向摆动并叠加缩放/透明度变化, 表示任务进行中。
 
@@ -106,8 +127,7 @@ const TB_PHASES: [f32; 3] = [-0.3, -0.15, 0.0];
 
 fn three_body_indicator(ui: &mut egui::Ui, t: f32, running: bool) {
     // 固定占位, 未运行时留空 (对应 setFixedSize + paintEvent 直接 return)
-    let (rect, _resp) =
-        ui.allocate_exact_size(egui::vec2(TB_SIZE, TB_SIZE), egui::Sense::hover());
+    let (rect, _resp) = ui.allocate_exact_size(egui::vec2(TB_SIZE, TB_SIZE), egui::Sense::hover());
     if !running {
         return;
     }
@@ -115,7 +135,7 @@ fn three_body_indicator(ui: &mut egui::Ui, t: f32, running: bool) {
     let painter = ui.painter();
     let center = rect.center();
     let radius = TB_SIZE * 0.19; // 三角形外接圆半径(收缩防溢出)
-    let dot_d = TB_SIZE * 0.28;  // 圆点直径
+    let dot_d = TB_SIZE * 0.28; // 圆点直径
     let spin = (t / (TB_SPEED * 2.5)) * 360.0; // 整体自转
     let two_pi = std::f32::consts::TAU;
 
@@ -143,7 +163,11 @@ fn three_body_indicator(ui: &mut egui::Ui, t: f32, running: bool) {
 const TAB_SPECS: &[&str] = &["基本选项", "插件", "数据与模块", "元信息", "高级", "解释器"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StatusLevel { Normal, Success, Error }
+enum StatusLevel {
+    Normal,
+    Success,
+    Error,
+}
 
 pub struct NuitkaApp {
     cfg: config::Config,
@@ -154,7 +178,7 @@ pub struct NuitkaApp {
     aux_rx: Option<Receiver<LogMsg>>,
     /// 后台插件扫描结果 (Nuitka 插件名列表, 版本号); None=尚未开始扫描
     plugin_rx: Option<Receiver<(Vec<String>, String)>>,
-    /// 后台智能勾选结果 (主脚本顶级 import 列表)
+    /// 后台智能勾选结果
     smart_rx: Option<Receiver<Vec<String>>>,
     /// 解释器页: 已发现列表 / 后台扫描通道 / 是否已扫描过
     pythons: Vec<deps::PythonInfo>,
@@ -171,7 +195,6 @@ pub struct NuitkaApp {
     jump_to_error: Option<usize>,
     /// 本轮构建从子进程实际收到的输出行数 (用于判断是否"启动阶段就退出")
     proc_lines: usize,
-
     tab: usize,
     theme: String,
     applied_theme: String,
@@ -212,7 +235,13 @@ pub struct NuitkaApp {
 }
 
 #[derive(Debug, Clone, Copy)]
-enum LogLevel { Line, Warn, Error, Ok, Cmd }
+enum LogLevel {
+    Line,
+    Warn,
+    Error,
+    Ok,
+    Cmd,
+}
 
 impl NuitkaApp {
     pub fn new(loaded: config::LoadOutcome) -> Self {
@@ -236,7 +265,9 @@ impl NuitkaApp {
             cfg,
             building: false,
             stop: Arc::new(AtomicBool::new(false)),
-            tx: None, rx: None, aux_rx: None,
+            tx: None,
+            rx: None,
+            aux_rx: None,
             plugin_rx: None,
             smart_rx: None,
             pythons: Vec::new(),
@@ -277,7 +308,9 @@ impl NuitkaApp {
         }
     }
 
-    fn pal(&self) -> &'static Palette { theme::palette(&self.theme) }
+    fn pal(&self) -> &'static Palette {
+        theme::palette(&self.theme)
+    }
 
     /// 日志里最后一条实际的打包命令 (便于用户复制到终端重跑)
     fn last_command(&self) -> Option<String> {
@@ -290,8 +323,6 @@ impl NuitkaApp {
 
     // ============= 文件选择 =============
 
-    /// 选择主脚本 (仅 .py)。选中后按脚本自动填输出目录与输出文件名,
-    /// 两者仍可由用户手动修改。
     fn browse_script(&mut self) {
         let mut dlg = rfd::FileDialog::new()
             .set_title("选择主脚本")
@@ -325,11 +356,17 @@ impl NuitkaApp {
         }
     }
 
-    /// 选择程序图标 (.ico)
+    /// 选择程序图标 (Windows 用 .ico, Linux 用 .png)
     fn browse_icon(&mut self) {
-        let mut dlg = rfd::FileDialog::new()
-            .set_title("选择图标文件")
-            .add_filter("图标文件", &["ico"]);
+        let mut dlg = rfd::FileDialog::new().set_title("选择图标文件");
+        #[cfg(windows)]
+        {
+            dlg = dlg.add_filter("图标文件", &["ico"]);
+        }
+        #[cfg(not(windows))]
+        {
+            dlg = dlg.add_filter("图标文件", &["png"]);
+        }
         // 优先定位到当前图标目录, 否则定位到主脚本目录
         let cur = if self.cfg.icon.trim().is_empty() {
             std::path::Path::new(self.cfg.script.trim()).parent()
@@ -345,7 +382,6 @@ impl NuitkaApp {
     }
 
     /// 添加数据目录: 选磁盘目录, 程序内路径按主脚本所在目录计算
-    /// 例: 脚本在 D:\Code\Python\工具\pip工具\, 选中 ...\pip工具\side\ -> ...side=.\side\
     fn add_data_dir(&mut self) {
         let mut dlg = rfd::FileDialog::new().set_title("选择要打包进程序的数据目录");
         if let Some(dir) = std::path::Path::new(self.cfg.script.trim()).parent() {
@@ -355,7 +391,6 @@ impl NuitkaApp {
         }
         let Some(dir) = dlg.pick_folder() else { return };
         let src = dir.to_string_lossy().into_owned();
-        // Nuitka 语法: --include-data-dir=源目录=程序内目录
         let entry = format!("{src}={}", self.program_dest(&dir, true));
         if !self.cfg.data_dirs.iter().any(|x| x == &entry) {
             self.cfg.data_dirs.push(entry);
@@ -379,39 +414,56 @@ impl NuitkaApp {
     }
 
     /// 程序内路径: 以主脚本所在目录为根, 保留选中的子目录层级
-    /// (不在脚本目录下时退化为 .\文件名)
     fn program_dest(&self, picked: &std::path::Path, is_dir: bool) -> String {
+        let sep = std::path::MAIN_SEPARATOR;
         let name = picked
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| if is_dir { "data".into() } else { "data.bin".into() });
+            .unwrap_or_else(|| {
+                if is_dir {
+                    "data".into()
+                } else {
+                    "data.bin".into()
+                }
+            });
         let fallback = || {
-            if is_dir { format!(".\\{name}\\") } else { format!(".\\{name}") }
+            if is_dir {
+                format!(".{sep}{name}{sep}")
+            } else {
+                format!(".{sep}{name}")
+            }
         };
         let script = self.cfg.script.trim();
         if script.is_empty() {
             return fallback();
         }
-        let Some(base) = std::path::Path::new(script).parent() else { return fallback() };
+        let Some(base) = std::path::Path::new(script).parent() else {
+            return fallback();
+        };
         if base.as_os_str().is_empty() {
             return fallback();
         }
-        let Some(rel) = relative_path_ci(base, picked) else { return fallback() };
-        let rel = rel.to_string_lossy().replace('/', "\\");
+        let Some(rel) = relative_path_ci(base, picked) else {
+            return fallback();
+        };
+        let sep_str = sep.to_string();
+        let rel = rel.to_string_lossy().replace('/', &sep_str);
         if rel.is_empty() {
             // 选中的就是脚本目录本身 -> 放到程序根目录
             ".".into()
         } else if is_dir {
-            format!(".\\{rel}\\")
+            format!(".{sep}{rel}{sep}")
         } else {
-            format!(".\\{rel}")
+            format!(".{sep}{rel}")
         }
     }
 
     // ============= 构建控制 =============
 
     fn start_build(&mut self) {
-        if self.building { return; }
+        if self.building {
+            return;
+        }
 
         // 开始前校验 (app.py _start_build): 未填主脚本时默认 main.py
         if self.cfg.script.trim().is_empty() {
@@ -445,7 +497,7 @@ impl NuitkaApp {
                 self.popup = Some((
                     "错误".into(),
                     format!(
-                        "图标文件不存在:\n{icon}\n\n请到「基本选项」→ 图标, 重新选择有效图标文件。"
+                        "图标文件不存在:\n{icon}\n\n请到「基本选项」→ 图标, 重新选择有效图标文件"
                     ),
                 ));
                 return;
@@ -476,12 +528,14 @@ impl NuitkaApp {
         self.status_level = StatusLevel::Normal;
         self.status_timer = None;
         let _ = config::save_config(&self.cfg);
-        self.log_lines.push(("========== 开始打包 ==========".into(), LogLevel::Cmd));
+        self.log_lines
+            .push(("========== 开始打包 ==========".into(), LogLevel::Cmd));
 
         // 拼接命令前检测附加参数重复, 命中则弹窗提示
         let dup_issues = builder::analyze_duplicate_extra_args(&self.cfg.extra_args);
         if !dup_issues.is_empty() {
-            self.log_lines.push(("========== 附加参数检查 ==========".into(), LogLevel::Warn));
+            self.log_lines
+                .push(("========== 附加参数检查 ==========".into(), LogLevel::Warn));
             let mut body = vec![
                 "检测到附加参数中存在重复 (Nuitka 对多数参数只取最后一个, 重复设置可能不符合预期):"
                     .to_string(),
@@ -518,14 +572,17 @@ impl NuitkaApp {
 
     fn start_env_check(&mut self) {
         // 同一时间只允许一个辅助任务占用 aux 通道 (打包中或环境检查/安装中)
-        if self.building || self.aux_rx.is_some() { return; }
+        if self.building || self.aux_rx.is_some() {
+            return;
+        }
         let (tx, rx) = crossbeam_channel::unbounded::<LogMsg>();
         self.aux_rx = Some(rx);
         self.log_open = true;
         self.auto_scroll = true;
         self.status_text = "正在检查环境...".into();
         self.status_level = StatusLevel::Normal;
-        self.log_lines.push(("========== 环境检查 ==========".into(), LogLevel::Cmd));
+        self.log_lines
+            .push(("========== 环境检查 ==========".into(), LogLevel::Cmd));
 
         thread::spawn(move || {
             let items = deps::run_env_check();
@@ -558,18 +615,25 @@ impl NuitkaApp {
             return;
         }
         // 辅助任务同一时间只跑一个, 避免冲掉 aux 通道
-        if self.aux_rx.is_some() { return; }
+        if self.aux_rx.is_some() {
+            return;
+        }
         // 复用与打包相同的取消标志, 新一轮任务开始前必须复位
         self.stop.store(false, Ordering::Relaxed);
         let upgrade = self.env_nuitka_fix == "upgrade";
-        let label = if upgrade { "升级 Nuitka" } else { "安装 Nuitka" };
+        let label = if upgrade {
+            "升级 Nuitka"
+        } else {
+            "安装 Nuitka"
+        };
         let (tx, rx) = crossbeam_channel::unbounded::<LogMsg>();
         self.aux_rx = Some(rx);
         self.log_open = true;
         self.auto_scroll = true;
         self.status_text = format!("{label}中...");
         self.status_level = StatusLevel::Normal;
-        self.log_lines.push((format!("========== {label} =========="), LogLevel::Cmd));
+        self.log_lines
+            .push((format!("========== {label} =========="), LogLevel::Cmd));
 
         let stop = self.stop.clone();
         thread::spawn(move || {
@@ -602,14 +666,14 @@ impl NuitkaApp {
         if script.is_empty() {
             self.popup = Some((
                 "智能勾选".into(),
-                "请先在顶部选择主脚本 (.py 文件), 再点智能勾选。".into(),
+                "请先在顶部选择主脚本 (.py 文件), 再点智能勾选".into(),
             ));
             return;
         }
         if !std::path::Path::new(&script).is_file() {
             self.popup = Some((
                 "智能勾选".into(),
-                format!("主脚本文件不存在:\n{script}\n\n请重新选择后重试。"),
+                format!("主脚本文件不存在:\n{script}\n\n请重新选择后重试"),
             ));
             return;
         }
@@ -620,8 +684,10 @@ impl NuitkaApp {
             .unwrap_or_else(|| script.clone());
         self.log_open = true;
         self.auto_scroll = true;
-        self.log_lines.push(("========== 智能勾选 ==========".into(), LogLevel::Cmd));
-        self.log_lines.push((format!("主脚本: {base}"), LogLevel::Line));
+        self.log_lines
+            .push(("========== 智能勾选 ==========".into(), LogLevel::Cmd));
+        self.log_lines
+            .push((format!("主脚本: {base}"), LogLevel::Line));
         self.status_text = "正在分析主脚本 import...".into();
         self.status_level = StatusLevel::Normal;
 
@@ -688,18 +754,22 @@ impl NuitkaApp {
         }
         if !already.is_empty() {
             self.log_lines.push((
-                format!("已勾选 {} 个插件 (保持不变): {}", already.len(), already.join(", ")),
+                format!(
+                    "已勾选 {} 个插件 (保持不变): {}",
+                    already.len(),
+                    already.join(", ")
+                ),
                 LogLevel::Line,
             ));
         }
         if newly.is_empty() && already.is_empty() {
             self.log_lines.push((
-                "未匹配到任何 Nuitka 插件 (import 中无 GUI/数据科学/网络依赖)".into(),
+                "未匹配到任何 Nuitka 插件".into(),
                 LogLevel::Warn,
             ));
         }
 
-        let mut body = vec!["智能勾选完成。".to_string(), String::new()];
+        let mut body = vec!["智能勾选完成".to_string(), String::new()];
         if !newly.is_empty() {
             body.push(format!("本次新增勾选: {}", newly.join(", ")));
         }
@@ -707,7 +777,7 @@ impl NuitkaApp {
             body.push(format!("已勾选 (保持): {}", already.join(", ")));
         }
         if newly.is_empty() && already.is_empty() {
-            body.push("未匹配到可自动勾选的插件。".into());
+            body.push("未匹配到可自动勾选的插件".into());
         }
         self.popup = Some(("智能勾选".into(), body.join("\n")));
     }
@@ -725,11 +795,15 @@ impl NuitkaApp {
         }
         if !blocked.is_empty() {
             self.log_lines.push((
-                format!("已忽略 UI 已管控的高级参数: {} (请使用表单对应字段)", blocked.join(", ")),
+                format!(
+                    "已忽略 UI 已管控的高级参数: {} (请使用表单对应字段)",
+                    blocked.join(", ")
+                ),
                 LogLevel::Warn,
             ));
         }
-        self.log_lines.push(("========== 命令预览 ==========".into(), LogLevel::Cmd));
+        self.log_lines
+            .push(("========== 命令预览 ==========".into(), LogLevel::Cmd));
         self.log_lines.push((cmd.join(" "), LogLevel::Cmd));
         self.log_lines.push((
             "(仅预览, 未执行; 执行完整构建请点击「开始打包」)".into(),
@@ -744,13 +818,17 @@ impl NuitkaApp {
             while let Ok(msg) = rx.try_recv() {
                 self.handle_msg(msg);
                 // Done 之后通道已关闭, 不再继续消费
-                if self.rx.is_none() { break; }
+                if self.rx.is_none() {
+                    break;
+                }
             }
         }
         if let Some(rx) = self.aux_rx.clone() {
             while let Ok(msg) = rx.try_recv() {
                 self.handle_msg(msg);
-                if self.aux_rx.is_none() { break; }
+                if self.aux_rx.is_none() {
+                    break;
+                }
             }
         }
         // 后台智能勾选结果 (AST 分析)
@@ -776,7 +854,10 @@ impl NuitkaApp {
 
     fn handle_msg(&mut self, msg: LogMsg) {
         match msg {
-            LogMsg::Cmd(s) => { self.proc_lines += 1; self.log_lines.push((s, LogLevel::Cmd)); }
+            LogMsg::Cmd(s) => {
+                self.proc_lines += 1;
+                self.log_lines.push((s, LogLevel::Cmd));
+            }
             LogMsg::Line(s) => {
                 self.proc_lines += 1;
                 // 行级智能分级: stdout 里的 FATAL/ERROR/WARNING 自动上色
@@ -791,9 +872,18 @@ impl NuitkaApp {
                 }
                 self.log_lines.push((s, level));
             }
-            LogMsg::Warn(s) => { self.proc_lines += 1; self.log_lines.push((s, LogLevel::Warn)); }
-            LogMsg::Ok(s) => { self.proc_lines += 1; self.log_lines.push((s, LogLevel::Ok)); }
-            LogMsg::Error(s) => { self.proc_lines += 1; self.log_lines.push((s, LogLevel::Error)); }
+            LogMsg::Warn(s) => {
+                self.proc_lines += 1;
+                self.log_lines.push((s, LogLevel::Warn));
+            }
+            LogMsg::Ok(s) => {
+                self.proc_lines += 1;
+                self.log_lines.push((s, LogLevel::Ok));
+            }
+            LogMsg::Error(s) => {
+                self.proc_lines += 1;
+                self.log_lines.push((s, LogLevel::Error));
+            }
             LogMsg::MinGWDone(code) => {
                 self.log_lines.push((
                     format!("MinGW64 下载流程结束 (退出码 {code})"),
@@ -810,7 +900,7 @@ impl NuitkaApp {
             }
             LogMsg::NuitkaFixDone(code) => {
                 if code == 0 {
-                    // 成功后自动重新做环境检查 (app.py QTimer.singleShot(400, ...))
+                    // 成功后自动重新做环境检查
                     self.need_env_check = true;
                     // Nuitka 版本可能已变化, 重新扫描插件列表
                     self.need_plugin_refresh = true;
@@ -832,23 +922,22 @@ impl NuitkaApp {
         }
     }
 
-    // ============= 任务结束处理 (app.py _on_build_done) =============
+    // ============= 任务结束处理 =============
 
     fn on_task_done(&mut self, code: i32) {
         if code == 0 {
-            self.status_text = "打包完成 ✔".into();
+            self.status_text = "打包完成".into();
             self.status_level = StatusLevel::Success;
             self.status_timer = Some(Instant::now());
-            self.log_lines.push(("========== 打包成功 ==========".into(), LogLevel::Ok));
-            self.popup = Some((
-                "完成".into(),
-                "打包成功! 产物已生成到输出目录。".into(),
-            ));
+            self.log_lines
+                .push(("========== 打包成功 ==========".into(), LogLevel::Ok));
+            self.popup = Some(("完成".into(), "打包成功! 产物已生成到输出目录".into()));
         } else if code == -2 {
             self.status_text = "已取消".into();
             self.status_level = StatusLevel::Normal;
             self.status_timer = None;
-            self.log_lines.push(("========== 已取消 ==========".into(), LogLevel::Error));
+            self.log_lines
+                .push(("========== 已取消 ==========".into(), LogLevel::Error));
         } else {
             self.status_text = "打包失败".into();
             self.status_level = StatusLevel::Error;
@@ -892,7 +981,11 @@ impl NuitkaApp {
 
             // 自动跳转到第一条 FATAL/ERROR 行, 便于定位
             if let Some(idx) = diagnose::first_error_index(
-                &self.log_lines.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>(),
+                &self
+                    .log_lines
+                    .iter()
+                    .map(|(l, _)| l.clone())
+                    .collect::<Vec<_>>(),
             ) {
                 self.jump_to_error = Some(idx);
                 self.auto_scroll = false;
@@ -900,8 +993,10 @@ impl NuitkaApp {
             }
 
             // 从日志中自动诊断失败原因, 给出针对性提示
+            #[allow(unused_mut)]
             let mut findings = diagnose::analyze_failure(&full_text);
-            // 补充: 新版 Python 需要 MSVC 但未找到 (app.py 同款兜底)
+            // 补充: 新版 Python 需要 MSVC 但未找到 (app.py 同款兜底, 仅 Windows)
+            #[cfg(windows)]
             if deps::python_requires_msvc()
                 && deps::find_msvc().is_empty()
                 && !findings.iter().any(|(t, _)| t.contains("MSVC"))
@@ -913,12 +1008,14 @@ impl NuitkaApp {
                 ));
             }
             for (title, fix) in findings.iter().take(3) {
-                self.log_lines.push((format!("诊断: {title}"), LogLevel::Error));
-                self.log_lines.push((format!("建议: {fix}"), LogLevel::Warn));
+                self.log_lines
+                    .push((format!("诊断: {title}"), LogLevel::Error));
+                self.log_lines
+                    .push((format!("建议: {fix}"), LogLevel::Warn));
             }
             if findings.is_empty() {
                 self.log_lines.push((
-                    "未能识别具体原因, 请查看上方日志中的 FATAL/ERROR 行。".into(),
+                    "未能识别具体原因, 请查看上方日志中的 FATAL/ERROR 行".into(),
                     LogLevel::Warn,
                 ));
             }
@@ -926,7 +1023,8 @@ impl NuitkaApp {
             // 从日志中提取实际 File 相关错误片段 (Python traceback / C 编译错误)
             let snippets = diagnose::extract_error_snippets(&full_text);
             for snip in &snippets {
-                self.log_lines.push((format!("文件错误: {snip}"), LogLevel::Error));
+                self.log_lines
+                    .push((format!("文件错误: {snip}"), LogLevel::Error));
             }
 
             // 打包失败弹窗 (QMessageBox.critical)
@@ -987,29 +1085,43 @@ impl NuitkaApp {
         let p = self.pal();
 
         egui::TopBottomPanel::top("menu_bar")
-            .frame(egui::Frame::default().fill(p.win_bg).inner_margin(Margin::symmetric(6i8, 2i8)))
-            .show(ctx, |ui| { self.render_menu_bar(ui); });
+            .frame(
+                egui::Frame::default()
+                    .fill(p.win_bg)
+                    .inner_margin(Margin::symmetric(6i8, 2i8)),
+            )
+            .show(ctx, |ui| {
+                self.render_menu_bar(ui);
+            });
 
         egui::TopBottomPanel::bottom("bottom_bar")
             .frame(egui::Frame::default().fill(p.win_bg))
             .show(ctx, |ui| {
                 egui::Frame::default()
                     .inner_margin(Margin::symmetric(12i8, 8i8))
-                    .show(ui, |ui| { self.render_bottom_bar(ui); });
+                    .show(ui, |ui| {
+                        self.render_bottom_bar(ui);
+                    });
             });
 
         // 日志面板用 exact_height 固定高度, 内容/滚动不改面板高度;
         // 拖动只改 self.log_height (面板内拖动条)
         let screen_h = ctx.content_rect().height();
         let max_h = (screen_h * 0.7).max(120.0);
-        let log_h = if self.log_open { self.log_height.min(max_h) } else { 32.0 };
+        let log_h = if self.log_open {
+            self.log_height.min(max_h)
+        } else {
+            32.0
+        };
         egui::TopBottomPanel::bottom("log_panel")
             .exact_height(log_h)
             .frame(egui::Frame::default().fill(p.win_bg))
             .show(ctx, |ui| {
                 egui::Frame::default()
                     .inner_margin(Margin::symmetric(12i8, 2i8))
-                    .show(ui, |ui| { self.render_log_panel(ui); });
+                    .show(ui, |ui| {
+                        self.render_log_panel(ui);
+                    });
             });
 
         egui::CentralPanel::default()
@@ -1026,22 +1138,58 @@ impl NuitkaApp {
 
         self.render_popup(ctx);
 
-        if self.need_start { self.start_build(); self.need_start = false; }
-        if self.need_cancel { self.cancel_build(); self.need_cancel = false; }
-        if self.need_browse_script { self.browse_script(); self.need_browse_script = false; }
+        if self.need_start {
+            self.start_build();
+            self.need_start = false;
+        }
+        if self.need_cancel {
+            self.cancel_build();
+            self.need_cancel = false;
+        }
+        if self.need_browse_script {
+            self.browse_script();
+            self.need_browse_script = false;
+        }
         if self.need_browse_output_dir {
             self.browse_output_dir();
             self.need_browse_output_dir = false;
         }
-        if self.need_browse_icon { self.browse_icon(); self.need_browse_icon = false; }
-        if self.need_add_data_dir { self.add_data_dir(); self.need_add_data_dir = false; }
-        if self.need_add_data_file { self.add_data_file(); self.need_add_data_file = false; }
-        if self.need_save { let _ = config::save_config(&self.cfg); self.need_save = false; }
-        if self.need_env_check { self.start_env_check(); self.need_env_check = false; }
-        if self.need_nuitka_fix { self.start_nuitka_fix(); self.need_nuitka_fix = false; }
-        if self.need_smart_plugins { self.smart_toggle_plugins(); self.need_smart_plugins = false; }
-        if self.need_scan_python { self.start_python_scan(); self.need_scan_python = false; }
-        if self.need_pick_python { self.pick_python(); self.need_pick_python = false; }
+        if self.need_browse_icon {
+            self.browse_icon();
+            self.need_browse_icon = false;
+        }
+        if self.need_add_data_dir {
+            self.add_data_dir();
+            self.need_add_data_dir = false;
+        }
+        if self.need_add_data_file {
+            self.add_data_file();
+            self.need_add_data_file = false;
+        }
+        if self.need_save {
+            let _ = config::save_config(&self.cfg);
+            self.need_save = false;
+        }
+        if self.need_env_check {
+            self.start_env_check();
+            self.need_env_check = false;
+        }
+        if self.need_nuitka_fix {
+            self.start_nuitka_fix();
+            self.need_nuitka_fix = false;
+        }
+        if self.need_smart_plugins {
+            self.smart_toggle_plugins();
+            self.need_smart_plugins = false;
+        }
+        if self.need_scan_python {
+            self.start_python_scan();
+            self.need_scan_python = false;
+        }
+        if self.need_pick_python {
+            self.pick_python();
+            self.need_pick_python = false;
+        }
         if self.need_plugin_refresh {
             // 下次进入插件页签时重新扫描 (Nuitka 升级/安装后)
             self.plugin_groups = None;
@@ -1056,7 +1204,10 @@ impl NuitkaApp {
         let p = self.pal();
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button(RichText::new("文件").color(p.menu_text), |ui| {
-                if ui.button("保存配置").clicked() { self.need_save = true; ui.close(); }
+                if ui.button("保存配置").clicked() {
+                    self.need_save = true;
+                    ui.close();
+                }
                 if ui.button("加载配置").clicked() {
                     let loaded = config::load_config_checked();
                     self.cfg = loaded.cfg;
@@ -1098,14 +1249,12 @@ impl NuitkaApp {
             });
             ui.menu_button(RichText::new("帮助").color(p.menu_text), |ui| {
                 if ui.button("关于 NuitkaGUI").clicked() {
-                    self.popup = Some((
-                        "关于".into(),
-                        "Nuitka 打包工具 (Rust 版)\n\n\
-                         图形界面 egui / 打包后端 Nuitka, 打包任务在后台线程执行,\n\
-                         界面保持响应。\n\n\
+                    self.popup = Some(("本程序".into(),
+                        "
+                         基于Rust重写的打包工具,更快，更轻，更安全\n\
                          依赖: pip install nuitka\n\n\
-                         支持: 单文件/单目录/模块打包、插件、数据文件、\n\
-                         Windows 版本信息、附加参数、环境检查等。"
+                         作者：(Github)cc-Infiltrations \n\n\
+                         "
                             .into(),
                     ));
                     ui.close();
@@ -1158,8 +1307,7 @@ impl NuitkaApp {
                 let combo_w = 150.0;
                 let mode_label_w = 64.0;
                 // 一行共 4 个间距 (8*4) + 显式 12px 间隔, 都要从宽度里扣掉
-                let name_w =
-                    (total - LABEL_W - 32.0 - 12.0 - mode_label_w - combo_w).max(120.0);
+                let name_w = (total - LABEL_W - 32.0 - 12.0 - mode_label_w - combo_w).max(120.0);
                 ui.add_sized(
                     [name_w, ROW_H],
                     egui::TextEdit::singleline(&mut self.cfg.output_filename),
@@ -1175,9 +1323,21 @@ impl NuitkaApp {
                         _ => "单文件打包",
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.cfg.mode, "onefile".to_string(), "单文件打包 (--onefile)");
-                        ui.selectable_value(&mut self.cfg.mode, "onedir".to_string(), "单目录打包 (--standalone)");
-                        ui.selectable_value(&mut self.cfg.mode, "module".to_string(), "打包为模块 (--module)");
+                        ui.selectable_value(
+                            &mut self.cfg.mode,
+                            "onefile".to_string(),
+                            "单文件打包 (--onefile)",
+                        );
+                        ui.selectable_value(
+                            &mut self.cfg.mode,
+                            "onedir".to_string(),
+                            "单目录打包 (--standalone)",
+                        );
+                        ui.selectable_value(
+                            &mut self.cfg.mode,
+                            "module".to_string(),
+                            "打包为模块 (--module)",
+                        );
                     });
             });
             ui.add_space(6.0);
@@ -1200,15 +1360,28 @@ impl NuitkaApp {
             ui.spacing_mut().item_spacing.x = 2.0;
             for (i, label) in TAB_SPECS.iter().enumerate() {
                 let selected = i == self.tab;
-                let mut text = RichText::new(*label)
-                    .color(if selected { p.tab_sel_text } else { p.tab_text });
-                if selected { text = text.strong(); }
+                let mut text =
+                    RichText::new(*label).color(if selected { p.tab_sel_text } else { p.tab_text });
+                if selected {
+                    text = text.strong();
+                }
                 let btn = egui::Button::new(text)
                     .fill(if selected { p.tab_sel_bg } else { p.tab_bg })
-                    .stroke(if selected { Stroke::NONE } else { Stroke::new(1.0_f32, p.tab_border) })
-                    .corner_radius(CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 })
+                    .stroke(if selected {
+                        Stroke::NONE
+                    } else {
+                        Stroke::new(1.0_f32, p.tab_border)
+                    })
+                    .corner_radius(CornerRadius {
+                        nw: 6,
+                        ne: 6,
+                        sw: 0,
+                        se: 0,
+                    })
                     .min_size(egui::vec2(98.0, 30.0));
-                if ui.add(btn).clicked() { self.tab = i; }
+                if ui.add(btn).clicked() {
+                    self.tab = i;
+                }
             }
         });
 
@@ -1225,16 +1398,14 @@ impl NuitkaApp {
                     .id_salt("tab_pane_scroll")
                     .max_height(available)
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        match self.tab {
-                            0 => self.render_basic_tab(ui),
-                            1 => self.render_plugin_tab(ui),
-                            2 => self.render_data_tab(ui),
-                            3 => self.render_meta_tab(ui),
-                            4 => self.render_advanced_tab(ui),
-                            5 => self.render_python_tab(ui),
-                            _ => {}
-                        }
+                    .show(ui, |ui| match self.tab {
+                        0 => self.render_basic_tab(ui),
+                        1 => self.render_plugin_tab(ui),
+                        2 => self.render_data_tab(ui),
+                        3 => self.render_meta_tab(ui),
+                        4 => self.render_advanced_tab(ui),
+                        5 => self.render_python_tab(ui),
+                        _ => {}
                     });
             });
     }
@@ -1245,7 +1416,12 @@ impl NuitkaApp {
         let p = self.pal();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            ui.label(RichText::new("图标 (.ico):").color(p.label));
+            let icon_label = if cfg!(windows) {
+                "图标 (.ico):"
+            } else {
+                "图标 (.png):"
+            };
+            ui.label(RichText::new(icon_label).color(p.label));
             // 输入框必须显式算宽, 用 INFINITY 会把右侧按钮挤到屏幕外
             let input_w = (ui.available_width() - 70.0 - 8.0).max(120.0);
             ui.add_sized(
@@ -1277,14 +1453,21 @@ impl NuitkaApp {
                     });
                 ui.add_space(16.0);
                 ui.label(RichText::new("并行任务数:").color(p.label));
-                ui.add(egui::DragValue::new(&mut self.cfg.jobs).range(1..=32).speed(1.0));
+                ui.add(
+                    egui::DragValue::new(&mut self.cfg.jobs)
+                        .range(1..=32)
+                        .speed(1.0),
+                );
             });
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.checkbox(&mut self.cfg.remove_output, "清理旧构建缓存");
                 ui.add_space(16.0);
-                ui.label(RichText::new("自动确认依赖下载已启用 (--assume-yes-for-downloads)")
-                    .color(p.hint).small());
+                ui.label(
+                    RichText::new("自动确认依赖下载已启用 (--assume-yes-for-downloads)")
+                        .color(p.hint)
+                        .small(),
+                );
             });
         });
     }
@@ -1348,8 +1531,7 @@ impl NuitkaApp {
             return;
         }
 
-        let avail: std::collections::HashSet<&str> =
-            available.iter().map(|s| s.as_str()).collect();
+        let avail: std::collections::HashSet<&str> = available.iter().map(|s| s.as_str()).collect();
         let known: std::collections::HashSet<&str> = PLUGIN_GROUPS
             .iter()
             .flat_map(|(_, items)| items.iter().map(|(n, _)| *n))
@@ -1397,8 +1579,11 @@ impl NuitkaApp {
             // 后台扫描中, 先给占位提示, 不阻塞界面
             ui.label(RichText::new("正在后台发现 Nuitka 插件...").color(p.hint));
             ui.add_space(6.0);
-            ui.label(RichText::new("首次进入插件页签会在后台扫描已安装的 Nuitka 插件, 稍候自动刷新。")
-                .color(p.hint).small());
+            ui.label(
+                RichText::new("首次进入插件页签会在后台扫描已安装的 Nuitka 插件, 稍候自动刷新。")
+                    .color(p.hint)
+                    .small(),
+            );
             ui.ctx().request_repaint_after(Duration::from_millis(200));
             return;
         }
@@ -1442,12 +1627,19 @@ impl NuitkaApp {
                             let checked = plugins.contains(name);
                             let mut c = checked;
                             let resp = ui.checkbox(&mut c, name.as_str());
-                            if !tip.is_empty() { resp.on_hover_text(tip.as_str()); }
-                            if c != checked {
-                                if c { plugins.push(name.clone()); }
-                                else { plugins.retain(|x| x != name); }
+                            if !tip.is_empty() {
+                                resp.on_hover_text(tip.as_str());
                             }
-                            if (i + 1) % COLS == 0 { ui.end_row(); }
+                            if c != checked {
+                                if c {
+                                    plugins.push(name.clone());
+                                } else {
+                                    plugins.retain(|x| x != name);
+                                }
+                            }
+                            if (i + 1) % COLS == 0 {
+                                ui.end_row();
+                            }
                         }
                     });
             });
@@ -1491,8 +1683,12 @@ impl NuitkaApp {
                 });
             });
         }
-        if add_dir { self.need_add_data_dir = true; }
-        if add_file { self.need_add_data_file = true; }
+        if add_dir {
+            self.need_add_data_dir = true;
+        }
+        if add_file {
+            self.need_add_data_file = true;
+        }
         group_box(ui, p, "包含包 (include-packages)", |ui| {
             render_list_inner(ui, p, &mut self.cfg.include_packages);
         });
@@ -1516,29 +1712,49 @@ impl NuitkaApp {
             .spacing([14.0, 10.0])
             .show(ui, |ui| {
                 ui.label(RichText::new("公司名称:").color(p.label));
-                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.company_name));
+                ui.add_sized(
+                    [input_w, 24.0],
+                    egui::TextEdit::singleline(&mut self.cfg.company_name),
+                );
                 ui.end_row();
                 ui.label(RichText::new("产品名称:").color(p.label));
-                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.product_name));
+                ui.add_sized(
+                    [input_w, 24.0],
+                    egui::TextEdit::singleline(&mut self.cfg.product_name),
+                );
                 ui.end_row();
                 ui.label(RichText::new("文件版本:").color(p.label));
-                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.file_version)
-                    .hint_text("如 1.0.0"));
+                ui.add_sized(
+                    [input_w, 24.0],
+                    egui::TextEdit::singleline(&mut self.cfg.file_version).hint_text("如 1.0.0"),
+                );
                 ui.end_row();
                 ui.label(RichText::new("产品版本:").color(p.label));
-                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.product_version)
-                    .hint_text("如 1.0.0"));
+                ui.add_sized(
+                    [input_w, 24.0],
+                    egui::TextEdit::singleline(&mut self.cfg.product_version).hint_text("如 1.0.0"),
+                );
                 ui.end_row();
                 ui.label(RichText::new("文件描述:").color(p.label));
-                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.file_description));
+                ui.add_sized(
+                    [input_w, 24.0],
+                    egui::TextEdit::singleline(&mut self.cfg.file_description),
+                );
                 ui.end_row();
                 ui.label(RichText::new("版权信息:").color(p.label));
-                ui.add_sized([input_w, 24.0], egui::TextEdit::singleline(&mut self.cfg.copyright));
+                ui.add_sized(
+                    [input_w, 24.0],
+                    egui::TextEdit::singleline(&mut self.cfg.copyright),
+                );
                 ui.end_row();
             });
         ui.add_space(10.0);
-        ui.label(RichText::new("提示: 这些信息会写入打包产物的 Windows 文件属性中。")
-            .color(p.hint).small());
+        let hint = if cfg!(windows) {
+            "提示: 这些信息会写入打包产物的 Windows 文件属性中。"
+        } else {
+            "提示: 这些元信息仅对 Windows 目标产物生效, 当前平台打包时会被忽略。"
+        };
+        ui.label(RichText::new(hint).color(p.hint).small());
     }
 
     // ---- Tab 4: 高级 ----
@@ -1547,11 +1763,17 @@ impl NuitkaApp {
         let p = self.pal();
         ui.label(RichText::new("附加参数 (空格分隔, 需带 -- 前缀):").color(p.label));
         ui.add_space(8.0);
-        ui.add(egui::TextEdit::singleline(&mut self.cfg.extra_args)
-            .hint_text("示例: --python-flag=no_site  --windows-uac-admin  --nofollow-import-to=tkinter"));
+        ui.add(
+            egui::TextEdit::singleline(&mut self.cfg.extra_args).hint_text(
+                "示例: --python-flag=no_site  --windows-uac-admin  --nofollow-import-to=tkinter",
+            ),
+        );
         ui.add_space(8.0);
-        ui.label(RichText::new("提示: 在此填写任何 Nuitka 命令行参数, 会直接追加到最终命令。")
-            .color(p.hint).small());
+        ui.label(
+            RichText::new("提示: 在此填写任何 Nuitka 命令行参数, 会直接追加到最终命令。")
+                .color(p.hint)
+                .small(),
+        );
     }
 
     // ---- Tab 5: 解释器 ----
@@ -1569,15 +1791,25 @@ impl NuitkaApp {
                 ui.label(RichText::new("当前使用:").color(p.label));
                 match &current {
                     Some(path) => {
-                        let ver = self.pythons.iter()
-                            .find(|i| i.path.to_string_lossy()
-                                .eq_ignore_ascii_case(&path.to_string_lossy()))
+                        let ver = self
+                            .pythons
+                            .iter()
+                            .find(|i| {
+                                i.path
+                                    .to_string_lossy()
+                                    .eq_ignore_ascii_case(&path.to_string_lossy())
+                            })
                             .map(|i| format!("Python {}  ", i.version))
                             .unwrap_or_default();
-                        ui.label(RichText::new(format!("{ver}{}", path.display()))
-                            .color(p.text).monospace());
+                        ui.label(
+                            RichText::new(format!("{ver}{}", path.display()))
+                                .color(p.text)
+                                .monospace(),
+                        );
                     }
-                    None => { ui.label(RichText::new("未找到 Python").color(p.status_fail)); }
+                    None => {
+                        ui.label(RichText::new("未找到 Python").color(p.status_fail));
+                    }
                 }
             });
             ui.add_space(6.0);
@@ -1591,7 +1823,6 @@ impl NuitkaApp {
                 }
             });
             ui.add_space(4.0);
-            
         });
 
         group_box(ui, p, "已找到的解释器", |ui| {
@@ -1608,9 +1839,17 @@ impl NuitkaApp {
             }
             for info in self.pythons.clone() {
                 let sel = !self.cfg.python.trim().is_empty()
-                    && self.cfg.python.trim()
+                    && self
+                        .cfg
+                        .python
+                        .trim()
                         .eq_ignore_ascii_case(&info.path.to_string_lossy());
-                let text = format!("{}   {}   [{}]", info.version, info.path.display(), info.source);
+                let text = format!(
+                    "{}   {}   [{}]",
+                    info.version,
+                    info.path.display(),
+                    info.source
+                );
                 if ui.selectable_label(sel, text).clicked() {
                     self.set_python_choice(info.path.to_string_lossy().to_string());
                 }
@@ -1625,15 +1864,24 @@ impl NuitkaApp {
     fn set_python_choice(&mut self, path: String) {
         let path = path.trim().to_string();
         self.cfg.python = path.clone();
-        self.log_lines.push(("========== 解释器 ==========".into(), LogLevel::Cmd));
+        self.log_lines
+            .push(("========== 解释器 ==========".into(), LogLevel::Cmd));
         if path.is_empty() {
             builder::set_python_override(None);
-            self.log_lines.push(("已切换为自动探测 (py.exe 优先)".into(), LogLevel::Ok));
+            let msg = if cfg!(windows) {
+                "已切换为自动探测 (py.exe 优先)"
+            } else {
+                "已切换为自动探测 (python3 优先)"
+            };
+            self.log_lines.push((msg.into(), LogLevel::Ok));
         } else {
             builder::set_python_override(Some(std::path::PathBuf::from(&path)));
-            self.log_lines.push((format!("已切换为: {path}"), LogLevel::Ok));
             self.log_lines
-                .push(("建议重新执行环境检查, 确认该解释器已安装 Nuitka".into(), LogLevel::Warn));
+                .push((format!("已切换为: {path}"), LogLevel::Ok));
+            self.log_lines.push((
+                "建议重新执行环境检查, 确认该解释器已安装 Nuitka".into(),
+                LogLevel::Warn,
+            ));
         }
         // 插件列表依赖解释器里的 Nuitka, 作废后重新扫描
         self.plugin_groups = None;
@@ -1643,7 +1891,9 @@ impl NuitkaApp {
     }
 
     fn start_python_scan(&mut self) {
-        if self.python_rx.is_some() { return; }
+        if self.python_rx.is_some() {
+            return;
+        }
         let (tx, rx) = crossbeam_channel::unbounded::<Vec<deps::PythonInfo>>();
         self.python_rx = Some(rx);
         thread::spawn(move || {
@@ -1651,11 +1901,13 @@ impl NuitkaApp {
         });
     }
 
-    /// 手动选择解释器 (允许任意目录下的 python.exe)
+    /// 手动选择解释器 (允许任意目录下的 python.exe / 可执行文件)
     fn pick_python(&mut self) {
-        let mut dlg = rfd::FileDialog::new()
-            .set_title("选择 Python 解释器")
-            .add_filter("Python 解释器", &["exe"]);
+        let mut dlg = rfd::FileDialog::new().set_title("选择 Python 解释器");
+        #[cfg(windows)]
+        {
+            dlg = dlg.add_filter("Python 解释器", &["exe"]);
+        }
         if let Some(dir) = builder::resolve_python().as_ref().and_then(|p| p.parent()) {
             dlg = dlg.set_directory(dir);
         }
@@ -1690,23 +1942,34 @@ impl NuitkaApp {
                 p.group_border
             };
             let cx = grip_rect.center().x;
-            ui.painter()
-                .hline(cx - 22.0..=cx + 22.0, grip_rect.center().y, Stroke::new(2.0_f32, c));
+            ui.painter().hline(
+                cx - 22.0..=cx + 22.0,
+                grip_rect.center().y,
+                Stroke::new(2.0_f32, c),
+            );
         }
 
         let mut toggle = false;
         ui.horizontal(|ui| {
             let resp = ui.add(
                 egui::Label::new(
-                    RichText::new(format!("{arrow} 构建日志")).strong().color(p.group_title),
+                    RichText::new(format!("{arrow} 构建日志"))
+                        .strong()
+                        .color(p.group_title),
                 )
                 .sense(egui::Sense::click()),
             );
-            if resp.clicked() { toggle = true; }
+            if resp.clicked() {
+                toggle = true;
+            }
         });
-        if toggle { self.log_open = !self.log_open; }
+        if toggle {
+            self.log_open = !self.log_open;
+        }
 
-        if !self.log_open { return; }
+        if !self.log_open {
+            return;
+        }
 
         egui::Frame::default()
             .fill(p.group_bg)
@@ -1720,6 +1983,7 @@ impl NuitkaApp {
                 ui.with_layout(egui::Layout::bottom_up(Align::Min), |ui| {
                     ui.horizontal(|ui| {
                         let env = self.secondary_btn_en(ui, "环境检查", !self.building);
+                        #[cfg(windows)]
                         let mingw = self.secondary_btn_en(ui, "下载 MinGW64", !self.building);
                         // 环境检查发现 Nuitka 缺失/过旧时, 显示一键安装/升级按钮
                         let fix = if self.env_nuitka_fix.is_empty() {
@@ -1736,6 +2000,7 @@ impl NuitkaApp {
                         let clear = self.secondary_btn(ui, "清空日志");
 
                         if env.clicked() { self.need_env_check = true; }
+                        #[cfg(windows)]
                         if mingw.clicked() {
                             self.log_lines.push((
                                 "MinGW64 自动下载暂未实现, 请从 https://winlibs.com 手动下载解压后把 bin 目录加入 PATH".into(),
@@ -1832,8 +2097,12 @@ impl NuitkaApp {
                 let cancel = self.secondary_btn_en(ui, "取消", self.building);
                 ui.add_space(8.0);
                 let start = self.primary_btn_en(ui, "开始打包", !self.building);
-                if start.clicked() { self.need_start = true; }
-                if cancel.clicked() { self.need_cancel = true; }
+                if start.clicked() {
+                    self.need_start = true;
+                }
+                if cancel.clicked() {
+                    self.need_cancel = true;
+                }
             });
         });
     }
@@ -1841,7 +2110,9 @@ impl NuitkaApp {
     // ============= 失败/成功弹窗 (QMessageBox 复刻) =============
 
     fn render_popup(&mut self, ctx: &egui::Context) {
-        let Some((title, body)) = self.popup.clone() else { return };
+        let Some((title, body)) = self.popup.clone() else {
+            return;
+        };
         let p = self.pal();
         let mut close = false;
         egui::Window::new(title)
@@ -1853,7 +2124,9 @@ impl NuitkaApp {
                 ui.label(RichText::new(body).color(p.text));
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    if self.primary_btn(ui, "确定").clicked() { close = true; }
+                    if self.primary_btn(ui, "确定").clicked() {
+                        close = true;
+                    }
                 });
             });
         if close {
@@ -1932,12 +2205,18 @@ fn render_list_inner(ui: &mut egui::Ui, p: &Palette, list: &mut Vec<String>) {
         ui.horizontal(|ui| {
             let width = (ui.available_width() - 36.0).max(80.0);
             ui.add_sized([width, 22.0], egui::TextEdit::singleline(item));
-            if ui.small_button("✖").clicked() { to_remove.push(i); }
+            if ui.small_button("✖").clicked() {
+                to_remove.push(i);
+            }
         });
     }
-    for i in to_remove.into_iter().rev() { list.remove(i); }
+    for i in to_remove.into_iter().rev() {
+        list.remove(i);
+    }
     ui.horizontal(|ui| {
-        if ui.button("+ 添加").clicked() { list.push(String::new()); }
+        if ui.button("+ 添加").clicked() {
+            list.push(String::new());
+        }
     });
     let _ = p;
 }
@@ -1949,14 +2228,18 @@ fn render_path_list(ui: &mut egui::Ui, list: &mut Vec<String>, add_label: &str) 
         ui.horizontal(|ui| {
             let width = (ui.available_width() - 36.0).max(80.0);
             ui.add_sized([width, 22.0], egui::TextEdit::singleline(item));
-            if ui.small_button("✖").clicked() { to_remove.push(i); }
+            if ui.small_button("✖").clicked() {
+                to_remove.push(i);
+            }
         });
     }
-    for i in to_remove.into_iter().rev() { list.remove(i); }
+    for i in to_remove.into_iter().rev() {
+        list.remove(i);
+    }
     ui.horizontal(|ui| ui.button(add_label).clicked()).inner
 }
 
-/// 大小写不敏感地去掉路径前缀 (Windows), 返回相对部分
+/// 大小写不敏感地去掉路径前缀, 返回相对部分
 fn relative_path_ci(
     base: &std::path::Path,
     target: &std::path::Path,

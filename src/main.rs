@@ -1,5 +1,5 @@
-// 发布版不弹控制台窗口
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// 发布版不弹控制台窗口 (仅 Windows)
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
 mod builder;
@@ -12,16 +12,51 @@ use eframe::egui;
 
 /// 读取系统中文字体, 命中第一个可用的即返回
 fn load_cjk_font() -> Vec<u8> {
-    const CANDIDATES: [&str; 4] = [
+    #[cfg(windows)]
+    const CANDIDATES: &[&str] = &[
         "C:\\Windows\\Fonts\\msyh.ttc",
         "C:\\Windows\\Fonts\\msyh.ttf",
         "C:\\Windows\\Fonts\\simhei.ttf",
         "C:\\Windows\\Fonts\\simsun.ttc",
     ];
-    CANDIDATES
-        .iter()
-        .find_map(|p| std::fs::read(p).ok())
-        .unwrap_or_default()
+    #[cfg(not(windows))]
+    const CANDIDATES: &[&str] = &[
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/truetype/arphic/uming.ttc",
+        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ];
+    if let Some(bytes) = CANDIDATES.iter().find_map(|p| std::fs::read(p).ok()) {
+        return bytes;
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(bytes) = fontconfig_cjk() {
+            return bytes;
+        }
+    }
+    Vec::new()
+}
+
+/// Linux 兜底: 让 fontconfig 按「简体中文无衬线」挑一个已安装字体
+#[cfg(not(windows))]
+fn fontconfig_cjk() -> Option<Vec<u8>> {
+    let out = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}", "sans-serif:lang=zh-cn"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if path.is_empty() {
+        return None;
+    }
+    std::fs::read(path).ok()
 }
 
 /// 窗口图标: 编译期嵌入 a.ico, 解码为 egui 需要的 RGBA

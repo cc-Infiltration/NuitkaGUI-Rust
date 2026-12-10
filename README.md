@@ -1,6 +1,6 @@
 # NuitkaGUI · Rust 版
 
-[Nuitka](https://nuitka.net/) 的图形化打包工具，使用 **Rust的EGUI框架** 重写，可把 Python 程序一键打包为 Windows 可执行文件
+[Nuitka](https://nuitka.net/) 的图形化打包工具，使用 **Rust的EGUI框架** 重写，可把 Python 程序一键打包为 Windows / Linux 可执行文件
 
 - GUI：eframe/EGUI
 - 配置：`~/.nuitka_gui/config.json`
@@ -21,11 +21,18 @@
 ## 构建与运行
 
 ```powershell
-# 需 Rust 1.75+
-cargo build --r
+# Windows (需 Rust 1.75+)
+cargo build --release
 
 # 产物
 target\release\nuitka_gui.exe
+```
+
+```bash
+# Ubuntu (需 Rust 1.75+，打包目标机需 gcc、python3、nuitka)
+sudo apt install build-essential pkg-config python3 python3-pip python3-venv
+cargo build --release
+./target/release/nuitka_gui
 ```
 
 首次编译会拉取依赖，耗时较长；后续增量编译很快
@@ -65,6 +72,7 @@ src/
 
 - 「下载 MinGW64」按钮目前只输出提示日志，未实现真实下载（Nuitka 侧仍会通过 `--assume-yes-for-downloads` 自动获取）
 - UPX 未安装时复选框的红色标记未实现
+- Linux 下「元信息」页对产物无效；图标走 `--linux-icon` 嵌入，环境检查改为检测 gcc/clang 与 patchelf
 
 ## 常见问题
 

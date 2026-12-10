@@ -17,7 +17,7 @@ crossbeam-channel = "0.5"
 rfd = "0.15"
 image = { version = "0.25", default-features = false, features = ["ico", "png"] }
 
-[build-dependencies]
+[target.'cfg(windows)'.build-dependencies]
 winres = "0.1"
 
 [profile.release]

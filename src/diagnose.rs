@@ -25,10 +25,10 @@ const LOG_LEVEL_HINTS: &[(&str, LineKind)] = &[
     ("traceback", LineKind::Error),
     ("exception", LineKind::Error),
     ("error:", LineKind::Error),
-    ("error c", LineKind::Error),   // MSVC C 编译器错误
-    ("  error ", LineKind::Error),  // Nuitka 模块内的 ERROR 标记
+    ("error c", LineKind::Error),  // MSVC C 编译器错误
+    ("  error ", LineKind::Error), // Nuitka 模块内的 ERROR 标记
     ("warning:", LineKind::Warn),
-    ("warning c", LineKind::Warn),  // MSVC C 编译器警告 (如 C4819)
+    ("warning c", LineKind::Warn), // MSVC C 编译器警告 (如 C4819)
     ("  warning ", LineKind::Warn),
 ];
 
@@ -80,17 +80,17 @@ pub static FAILURE_RULES: &[FailureRule] = &[
     FailureRule {
         pattern: r#"icon path ['"](?P<path>[^'"]+)['"] does not exist"#,
         title: "图标不见啦",
-        fix: "请检查「Windows 信息」页签的图标设置: 当前路径 '{path}' 不存在, 请重新选择有效的 .ico 文件",
+        fix: "请检查「元信息」页签的图标设置: 当前路径 '{path}' 不存在, 请重新选择有效的图标文件",
     },
     FailureRule {
         pattern: r#"(?:sconslockfailure: )?timeout waiting for lock on ['"](?P<path>[^'"]+)['"]|sconslockfailure"#,
         title: "Scons 编译锁超时 (缓存被占用)",
-        fix: "通常是有另一个 Nuitka 打包进程在运行, 或杀毒软件锁定了 Nuitka 缓存。建议: ① 关闭其它打包窗口后重试; ② 仍失败则删除缓存目录 %LOCALAPPDATA%\\Nuitka 后重试; ③ 杀毒软件拦截请把 Nuitka 缓存目录加入白名单。 (锁文件: {path})",
+        fix: "通常是有另一个 Nuitka 打包进程在运行, 或杀毒软件锁定了 Nuitka 缓存。建议: ① 关闭其它打包窗口后重试; ② 仍失败则删除缓存目录 (Windows: %LOCALAPPDATA%\\Nuitka, Linux: ~/.cache/Nuitka) 后重试; ③ 杀毒软件拦截请把 Nuitka 缓存目录加入白名单。 (锁文件: {path})",
     },
     FailureRule {
-        pattern: r#"cannot use '--mingw64' on python|mingw64.{0,40}not supported|no suitable c compiler|did not find.{0,40}(c compiler|compiler)"#,
+        pattern: r#"cannot use '--mingw64' on python|mingw64.{0,40}not supported|no suitable c compiler|no (working|usable) c compiler|did not find.{0,40}(c compiler|compiler)"#,
         title: "缺少可用的 C 编译器",
-        fix: "Python 3.13+ 必须使用 MSVC: winget install Microsoft.VisualStudio.2022.BuildTools",
+        fix: "Windows: 安装 MSVC Build Tools (winget install Microsoft.VisualStudio.2022.BuildTools); Ubuntu: sudo apt install gcc",
     },
     FailureRule {
         pattern: r#"unknown plug-?in"#,
@@ -170,8 +170,12 @@ pub fn analyze_failure(log_text: &str) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
 
     for rule in FAILURE_RULES {
-        let Ok(re) = Regex::new(rule.pattern) else { continue };
-        let Some(caps) = re.captures(&low) else { continue };
+        let Ok(re) = Regex::new(rule.pattern) else {
+            continue;
+        };
+        let Some(caps) = re.captures(&low) else {
+            continue;
+        };
 
         let mut title = rule.title.to_string();
         let mut fix = rule.fix.to_string();
