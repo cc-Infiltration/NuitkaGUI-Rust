@@ -46,7 +46,7 @@ pub fn classify_line(line: &str) -> LineKind {
 // ============= 构建阶段进度 (app.py PROGRESS_STEPS) =============
 
 const PROGRESS_STEPS: &[(&str, &str, u32)] = &[
-    ("starting python compilation", "启动 Nuitka", 2),
+    ("starting python compilation", "py编译", 2),
     ("downloading", "下载资源", 5),
     ("completed python level compilation", "Python 编译完成", 35),
     ("generating source code", "生成 C 代码", 50),
@@ -56,7 +56,7 @@ const PROGRESS_STEPS: &[(&str, &str, u32)] = &[
     ("successfully created", "完成", 100),
 ];
 
-/// 命中阶段关键字时返回 (阶段名, 百分比), 取第一个命中
+// 找到阶段关键字时返回 (阶段名, 百分比), 取第一个命中
 pub fn progress_for_line(line: &str) -> Option<(&'static str, u32)> {
     let low = line.to_lowercase();
     for &(kw, label, pct) in PROGRESS_STEPS {
@@ -69,7 +69,6 @@ pub fn progress_for_line(line: &str) -> Option<(&'static str, u32)> {
 
 // ============= 失败原因诊断 (app.py FAILURE_RULES) =============
 // 规则匹配真实报错文案, 不用命令行参数名做关键词, 否则会误报。
-// 命名组 (?P<path>...) 提取实际路径, 经 {path} 填入标题/建议。
 
 pub struct FailureRule {
     pub pattern: &'static str,
@@ -80,7 +79,7 @@ pub struct FailureRule {
 pub static FAILURE_RULES: &[FailureRule] = &[
     FailureRule {
         pattern: r#"icon path ['"](?P<path>[^'"]+)['"] does not exist"#,
-        title: "图标文件路径不存在",
+        title: "图标不见啦",
         fix: "请检查「Windows 信息」页签的图标设置: 当前路径 '{path}' 不存在, 请重新选择有效的 .ico 文件",
     },
     FailureRule {
@@ -99,11 +98,6 @@ pub static FAILURE_RULES: &[FailureRule] = &[
         fix: "检查插件名拼写与大小写(如 pyside6/pyqt6 均为小写), 并确认已安装对应依赖",
     },
     FailureRule {
-        pattern: r#"invalid version number"#,
-        title: "Windows 版本号格式错误",
-        fix: "版本号只能包含数字和点(如 1.0.0), 不要带 V/v 前缀",
-    },
-    FailureRule {
         pattern: r#"no module named|modulenotfounderror|importerror"#,
         title: "目标脚本缺少 Python 依赖",
         fix: "先安装日志中提到的模块: pip install <模块名>",
@@ -115,7 +109,7 @@ pub static FAILURE_RULES: &[FailureRule] = &[
     },
     FailureRule {
         pattern: r#"no space left on device|磁盘空间不足|insufficient disk space"#,
-        title: "磁盘空间不足",
+        title: "空间不足",
         fix: "清理磁盘空间, 或把输出目录改到空间充足的磁盘",
     },
     FailureRule {
@@ -145,7 +139,7 @@ pub static FAILURE_RULES: &[FailureRule] = &[
     },
     FailureRule {
         pattern: r#"failed to download '(?P<path>[^']+)'"#,
-        title: "Nuitka 依赖下载失败",
+        title: "必要资源下载失败",
         fix: "无法下载 '{path}'。请检查网络/代理(或关闭代理)后重试; 也可按日志中给出的缓存路径手动下载放入, 再重新打包。",
     },
     FailureRule {
@@ -170,7 +164,7 @@ pub static FAILURE_RULES: &[FailureRule] = &[
     },
 ];
 
-/// 识别失败原因, 返回去重保序的 (标题, 建议); 无命中返回空, 兜底提示由 UI 层给出。
+/// 识别失败原因, 返回去重保序的 (标题, 建议); 无命中返回空, 兜底提示由 UI 层给出
 pub fn analyze_failure(log_text: &str) -> Vec<(String, String)> {
     let low = log_text.to_lowercase();
     let mut found: Vec<(String, String)> = Vec::new();
@@ -194,15 +188,15 @@ pub fn analyze_failure(log_text: &str) -> Vec<(String, String)> {
         found.push((title, fix));
     }
 
-    // 按标题去重（保序）
+    // 按标题去重
     let mut seen: HashSet<String> = HashSet::new();
     found.retain(|(t, _)| seen.insert(t.clone()));
     found
 }
 
-// ============= 错误片段提取 (app.py extract_error_snippets) =============
+// ============= 正则提取错误 =============
 
-/// File/行号相关错误行正则：Python traceback / MSVC C 错误 / Nuitka FATAL 路径
+// File/行号相关错误行正则：Python traceback / MSVC C 错误 / Nuitka FATAL 路径
 const FILE_LINE_PATTERNS: &[&str] = &[
     // Python traceback: File "xxx.py", line 42
     r#"(?m)^\s*File\s+["']([^"']+)["'].*$"#,
@@ -233,7 +227,7 @@ fn sanitize_snippet(text: &str) -> String {
     }
 }
 
-/// 从构建日志中提取与文件路径相关的实际错误行，去重保序、最多 8 条
+// 从构建日志中提取与文件路径相关的实际错误行，去重保序、最多 8 条
 pub fn extract_error_snippets(log_text: &str) -> Vec<String> {
     if log_text.is_empty() {
         return Vec::new();
@@ -259,7 +253,7 @@ pub fn extract_error_snippets(log_text: &str) -> Vec<String> {
 
 // ============= 退出码说明 =============
 
-/// 常见退出码说明 (失败时展示给用户)
+/// 常见退出码说明
 pub fn exit_code_hint(code: i32) -> &'static str {
     match code {
         0 => "成功",

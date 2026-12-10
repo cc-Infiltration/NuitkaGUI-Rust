@@ -37,12 +37,154 @@ const MINGW_COMMON: &[&str] = &[
 
 // ---- Nuitka / Python / zstandard / UPX ----
 
+/// 返回 "版本 (解释器)", 必须与构建时用的是同一个解释器, 避免多套 Python 窜台
 pub fn check_python() -> String {
-    match command("python").arg("-c").arg("import sys;print(sys.version.split()[0])").output() {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
-        _ => {
-            "unknown".into()
+    let python = match resolve_python() {
+        Some(p) => p,
+        None => return "未找到 Python".into(),
+    };
+    let out = command(&python)
+        .args(["-c", "import sys;print(sys.version.split()[0])"])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => {
+            let ver = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            format!("{ver}  ({})", python.display())
         }
+        _ => "unknown".into(),
+    }
+}
+
+/// 一个已发现的 Python 解释器
+#[derive(Debug, Clone, Default)]
+pub struct PythonInfo {
+    pub path: PathBuf,
+    pub version: String,
+    pub source: String,
+}
+
+/// 多来源枚举 Python 解释器
+pub fn find_pythons() -> Vec<PythonInfo> {
+    // 解释器路径, 来源
+    let mut cands: Vec<(PathBuf, String)> = Vec::new();
+
+    // py 启动器登记的所有版本, 自带完整路径
+    #[cfg(windows)]
+    if let Some(py) = which("py") {
+        if let Ok(o) = command(&py).arg("-0p").output() {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let re = Regex::new(r"(?i)([A-Za-z]:\\[^\r\n]*?pythonw?\.exe)").unwrap();
+            for c in re.captures_iter(&text) {
+                cands.push((PathBuf::from(c[1].trim()), "py 启动器".into()));
+            }
+        }
+    }
+
+    // 2) where 枚举 PATH 中所有同名解释器 (PATH 里可能有多套)
+    // 不含 py.exe: 它是启动器不是解释器
+    #[cfg(windows)]
+    for name in ["python.exe", "python3.exe"] {
+        let out = command("where").arg(name).output();
+        if let Ok(o) = out {
+            let text = String::from_utf8_lossy(&o.stdout);
+            for line in text.lines() {
+                let p = PathBuf::from(line.trim());
+                if p.is_file() { cands.push((p, "PATH".into())); }
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    for name in ["python3", "python"] {
+        if let Some(p) = which(name) {
+            cands.push((p, "PATH".into()));
+        }
+    }
+
+    // 3) 注册表: 官方安装器登记, 即使没加进 PATH 也能找到
+    #[cfg(windows)]
+    for root in [
+        r"HKLM\SOFTWARE\Python\PythonCore",
+        r"HKCU\SOFTWARE\Python\PythonCore",
+        r"HKLM\SOFTWARE\WOW6432Node\Python\PythonCore",
+    ] {
+        let out = command("reg")
+            .args(["query", root, "/s", "/v", "ExecutablePath"])
+            .output();
+        if let Ok(o) = out {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let re = Regex::new(r"(?im)^\s+ExecutablePath\s+REG_\w+\s+(.+)").unwrap();
+            for c in re.captures_iter(&text) {
+                cands.push((PathBuf::from(c[1].trim()), "注册表".into()));
+            }
+        }
+    }
+
+    // 4) 常见安装目录
+    #[cfg(windows)]
+    {
+        let bases = [
+            std::env::var_os("LOCALAPPDATA").map(|v| PathBuf::from(v).join("Programs").join("Python")),
+            std::env::var_os("ProgramFiles").map(PathBuf::from),
+            std::env::var_os("USERPROFILE").map(PathBuf::from),
+        ];
+        for base in bases.into_iter().flatten() {
+            collect_python_dirs(&base, &mut cands);
+        }
+        if let Ok(rd) = std::fs::read_dir("C:\\") {
+            for e in rd.flatten() {
+                if e.file_name().to_string_lossy().to_lowercase().starts_with("python") {
+                    let exe = e.path().join("python.exe");
+                    if exe.is_file() { cands.push((exe, "常见目录".into())); }
+                }
+            }
+        }
+    }
+
+    // 去重 (同一路径只留第一条来源), 探测失败的跳过
+    let mut out: Vec<PythonInfo> = Vec::new();
+    for (path, source) in cands {
+        if !path.is_file() { continue; }
+        // 启动器不是解释器, 列表只保留真实的 python.exe
+        if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("py.exe")) { continue; }
+        // WindowsApps 下是商店占位程序, 执行会拉起商店, 直接排除
+        if path.to_string_lossy().to_lowercase().contains("\\windowsapps\\") { continue; }
+        let dup = out.iter().any(|i| {
+            i.path.to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy())
+        });
+        if dup { continue; }
+        let version = python_version(&path);
+        if version.is_empty() { continue; }
+        out.push(PythonInfo { path, version, source });
+    }
+    // 按版本号数值降序 (字符串比较会把 3.8 排在 3.12 前面)
+    out.sort_by(|a, b| {
+        let av = parse_version_tuple(&a.version).unwrap_or((0, 0, 0));
+        let bv = parse_version_tuple(&b.version).unwrap_or((0, 0, 0));
+        bv.cmp(&av)
+    });
+    out
+}
+
+#[cfg(windows)]
+fn collect_python_dirs(base: &Path, out: &mut Vec<(PathBuf, String)>) {
+    let rd = match std::fs::read_dir(base) { Ok(r) => r, Err(_) => return };
+    for e in rd.flatten() {
+        let dir = e.path();
+        if !dir.is_dir() { continue; }
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        if !name.starts_with("python") { continue; }
+        let exe = dir.join("python.exe");
+        if exe.is_file() { out.push((exe, "常见安装目录".into())); }
+    }
+}
+
+fn python_version(python: &Path) -> String {
+    let out = command(python)
+        .args(["-c", "import sys;print(sys.version.split()[0])"])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
+        _ => String::new(),
     }
 }
 
@@ -342,11 +484,17 @@ pub struct EnvCheckItem {
 pub fn run_env_check() -> Vec<EnvCheckItem> {
     let mut items = Vec::new();
 
+    let py_detail = check_python();
+    let py_found = py_detail != "未找到 Python";
     items.push(EnvCheckItem {
         name: "Python 版本".into(),
-        status: "ok".into(),
-        detail: check_python(),
-        hint: String::new(),
+        status: if py_found { "ok" } else { "error" }.into(),
+        detail: py_detail,
+        hint: if py_found {
+            String::new()
+        } else {
+            "请安装 Python 3, 并确保 py.exe / python 在 PATH 中".into()
+        },
     });
 
     let (ok, ver) = check_nuitka();

@@ -1,16 +1,6 @@
 // 发布版不弹控制台窗口
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! Nuitka 打包工具 (Rust 版)。
-//!
-//! 模块划分:
-//! - `app`      界面与交互 (egui)
-//! - `theme`    配色, 取自 Python 版 light.qss / dark.qss
-//! - `builder`  Nuitka 命令构造与子进程执行
-//! - `diagnose` 日志分级、失败诊断、错误片段提取
-//! - `config`   配置读写 (JSON + SHA-256)
-//! - `deps`     环境检查、编译器探测、插件发现
-
 mod app;
 mod builder;
 mod config;
@@ -48,7 +38,7 @@ fn window_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
-    // 字体文件较大, 先把读取丢到后台, 与窗口/GL 初始化并行
+    // 字体加载长，撇到后台去, 与窗口初始化并行
     let font = std::thread::spawn(load_cjk_font);
     // 配置只读一次: 首帧前就是最终主题, 避免启动后再重建一次样式
     let loaded = config::load_config_checked();

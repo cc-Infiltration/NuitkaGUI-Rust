@@ -1,8 +1,4 @@
 //! egui 主界面
-//!
-//! - 配色: 1:1 拷贝 styles/light.qss 与 styles/dark.qss (见 theme.rs)
-//! - 日志: 贴底滚动 / 行级分级上色 / 失败诊断 / 错误片段提取, 对齐 modules/app.py
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -144,7 +140,7 @@ fn three_body_indicator(ui: &mut egui::Ui, t: f32, running: bool) {
 
 // ============= 应用状态 =============
 
-const TAB_SPECS: &[&str] = &["基本选项", "插件", "数据与模块", "元信息", "高级"];
+const TAB_SPECS: &[&str] = &["基本选项", "插件", "数据与模块", "元信息", "高级", "解释器"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StatusLevel { Normal, Success, Error }
@@ -160,6 +156,12 @@ pub struct NuitkaApp {
     plugin_rx: Option<Receiver<(Vec<String>, String)>>,
     /// 后台智能勾选结果 (主脚本顶级 import 列表)
     smart_rx: Option<Receiver<Vec<String>>>,
+    /// 解释器页: 已发现列表 / 后台扫描通道 / 是否已扫描过
+    pythons: Vec<deps::PythonInfo>,
+    python_rx: Option<Receiver<Vec<deps::PythonInfo>>>,
+    python_scanned: bool,
+    need_scan_python: bool,
+    need_pick_python: bool,
 
     log_lines: Vec<(String, LogLevel)>,
     log_open: bool,
@@ -188,7 +190,7 @@ pub struct NuitkaApp {
     anim_start: Instant,
 
     popup: Option<(String, String)>,
-    /// 弹窗「确定」代表确认退出 (打包中关闭窗口)
+    /// 弹窗「确定」代表确认退出
     popup_confirm_close: bool,
     /// 用户已确认退出, 允许关闭窗口
     allow_close: bool,
@@ -220,6 +222,12 @@ impl NuitkaApp {
             log_lines.push((w, LogLevel::Warn));
         }
         let cfg = loaded.cfg;
+        // 应用配置里手选的解释器: 所有探测与打包都用这条完整路径
+        builder::set_python_override(if cfg.python.trim().is_empty() {
+            None
+        } else {
+            Some(std::path::PathBuf::from(cfg.python.trim()))
+        });
         let theme = cfg.theme.clone();
         Self {
             // 主题已在首帧前应用, 这里记录当前值避免 update 里重复重建样式
@@ -231,6 +239,11 @@ impl NuitkaApp {
             tx: None, rx: None, aux_rx: None,
             plugin_rx: None,
             smart_rx: None,
+            pythons: Vec::new(),
+            python_rx: None,
+            python_scanned: false,
+            need_scan_python: false,
+            need_pick_python: false,
             log_lines,
             log_open: true,
             log_height: 240.0,
@@ -747,6 +760,14 @@ impl NuitkaApp {
                 self.apply_smart_plugins(modules);
             }
         }
+        // 解释器扫描结果
+        if let Some(rx) = self.python_rx.clone() {
+            if let Ok(list) = rx.try_recv() {
+                self.python_rx = None;
+                self.python_scanned = true;
+                self.pythons = list;
+            }
+        }
         if self.log_lines.len() > 4000 {
             let drop_n = self.log_lines.len() - 4000;
             self.log_lines.drain(0..drop_n);
@@ -1019,6 +1040,8 @@ impl NuitkaApp {
         if self.need_env_check { self.start_env_check(); self.need_env_check = false; }
         if self.need_nuitka_fix { self.start_nuitka_fix(); self.need_nuitka_fix = false; }
         if self.need_smart_plugins { self.smart_toggle_plugins(); self.need_smart_plugins = false; }
+        if self.need_scan_python { self.start_python_scan(); self.need_scan_python = false; }
+        if self.need_pick_python { self.pick_python(); self.need_pick_python = false; }
         if self.need_plugin_refresh {
             // 下次进入插件页签时重新扫描 (Nuitka 升级/安装后)
             self.plugin_groups = None;
@@ -1038,6 +1061,14 @@ impl NuitkaApp {
                     let loaded = config::load_config_checked();
                     self.cfg = loaded.cfg;
                     self.theme = self.cfg.theme.clone();
+                    // 配置里的解释器同样要同步到全局, 否则打包仍用旧解释器
+                    builder::set_python_override(if self.cfg.python.trim().is_empty() {
+                        None
+                    } else {
+                        Some(std::path::PathBuf::from(self.cfg.python.trim()))
+                    });
+                    self.pythons.clear();
+                    self.python_scanned = false;
                     if let Some(w) = loaded.warning {
                         self.log_lines.push((w, LogLevel::Warn));
                     }
@@ -1201,6 +1232,7 @@ impl NuitkaApp {
                             2 => self.render_data_tab(ui),
                             3 => self.render_meta_tab(ui),
                             4 => self.render_advanced_tab(ui),
+                            5 => self.render_python_tab(ui),
                             _ => {}
                         }
                     });
@@ -1227,32 +1259,33 @@ impl NuitkaApp {
         ui.add_space(10.0);
 
         group_box(ui, p, "优化与构建选项", |ui| {
-            egui::Grid::new("opt_grid")
-                .num_columns(4)
-                .spacing([10.0, 8.0])
-                .show(ui, |ui| {
-                    ui.label(RichText::new("LTO:").color(p.label));
-                    egui::ComboBox::from_id_salt("lto_combo")
-                        .selected_text(match self.cfg.lto.as_str() {
-                            "auto" => "自动 (默认)",
-                            "yes" => "开启 LTO",
-                            "no" => "关闭 LTO",
-                            _ => "自动 (默认)",
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.cfg.lto, "auto".to_string(), "自动 (默认)");
-                            ui.selectable_value(&mut self.cfg.lto, "yes".to_string(), "开启 LTO");
-                            ui.selectable_value(&mut self.cfg.lto, "no".to_string(), "关闭 LTO");
-                        });
-                    ui.label(RichText::new("并行任务数:").color(p.label));
-                    ui.add(egui::DragValue::new(&mut self.cfg.jobs).range(1..=32).speed(1.0));
-                    ui.end_row();
-
-                    ui.checkbox(&mut self.cfg.remove_output, "清理旧构建缓存");
-                    ui.label("");
-                    ui.label(RichText::new("自动确认依赖下载已启用 (--assume-yes-for-downloads)")
-                        .color(p.hint).small());
-                });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("LTO:").color(p.label));
+                egui::ComboBox::from_id_salt("lto_combo")
+                    // 固定宽度: 切换选项时不推挤右边的"并行任务数"
+                    .width(110.0)
+                    .selected_text(match self.cfg.lto.as_str() {
+                        "auto" => "自动 (默认)",
+                        "yes" => "开启 LTO",
+                        "no" => "关闭 LTO",
+                        _ => "自动 (默认)",
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.cfg.lto, "auto".to_string(), "自动 (默认)");
+                        ui.selectable_value(&mut self.cfg.lto, "yes".to_string(), "开启 LTO");
+                        ui.selectable_value(&mut self.cfg.lto, "no".to_string(), "关闭 LTO");
+                    });
+                ui.add_space(16.0);
+                ui.label(RichText::new("并行任务数:").color(p.label));
+                ui.add(egui::DragValue::new(&mut self.cfg.jobs).range(1..=32).speed(1.0));
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut self.cfg.remove_output, "清理旧构建缓存");
+                ui.add_space(16.0);
+                ui.label(RichText::new("自动确认依赖下载已启用 (--assume-yes-for-downloads)")
+                    .color(p.hint).small());
+            });
         });
     }
 
@@ -1519,6 +1552,116 @@ impl NuitkaApp {
         ui.add_space(8.0);
         ui.label(RichText::new("提示: 在此填写任何 Nuitka 命令行参数, 会直接追加到最终命令。")
             .color(p.hint).small());
+    }
+
+    // ---- Tab 5: 解释器 ----
+
+    fn render_python_tab(&mut self, ui: &mut egui::Ui) {
+        let p = self.pal();
+        // 首次进入后台扫描, 不阻塞界面
+        if !self.python_scanned && self.python_rx.is_none() {
+            self.start_python_scan();
+        }
+
+        group_box(ui, p, "Python 解释器", |ui| {
+            let current = builder::resolve_python();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("当前使用:").color(p.label));
+                match &current {
+                    Some(path) => {
+                        let ver = self.pythons.iter()
+                            .find(|i| i.path.to_string_lossy()
+                                .eq_ignore_ascii_case(&path.to_string_lossy()))
+                            .map(|i| format!("Python {}  ", i.version))
+                            .unwrap_or_default();
+                        ui.label(RichText::new(format!("{ver}{}", path.display()))
+                            .color(p.text).monospace());
+                    }
+                    None => { ui.label(RichText::new("未找到 Python").color(p.status_fail)); }
+                }
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if self.secondary_btn(ui, "选择解释器").clicked() {
+                    self.need_pick_python = true;
+                }
+                if self.secondary_btn(ui, "重新扫描").clicked() {
+                    self.python_scanned = false;
+                    self.start_python_scan();
+                }
+            });
+            ui.add_space(4.0);
+            
+        });
+
+        group_box(ui, p, "已找到的解释器", |ui| {
+            if self.python_rx.is_some() {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("正在扫描...").color(p.hint));
+                });
+                return;
+            }
+            let auto_sel = self.cfg.python.trim().is_empty();
+            if ui.selectable_label(auto_sel, "Auto").clicked() {
+                self.set_python_choice(String::new());
+            }
+            for info in self.pythons.clone() {
+                let sel = !self.cfg.python.trim().is_empty()
+                    && self.cfg.python.trim()
+                        .eq_ignore_ascii_case(&info.path.to_string_lossy());
+                let text = format!("{}   {}   [{}]", info.version, info.path.display(), info.source);
+                if ui.selectable_label(sel, text).clicked() {
+                    self.set_python_choice(info.path.to_string_lossy().to_string());
+                }
+            }
+            if self.pythons.is_empty() && self.python_scanned {
+                ui.label(RichText::new("无可用 Python 解释器").color(p.status_fail));
+            }
+        });
+    }
+
+    /// 切换解释器: 空字符串=自动; 否则为完整路径
+    fn set_python_choice(&mut self, path: String) {
+        let path = path.trim().to_string();
+        self.cfg.python = path.clone();
+        self.log_lines.push(("========== 解释器 ==========".into(), LogLevel::Cmd));
+        if path.is_empty() {
+            builder::set_python_override(None);
+            self.log_lines.push(("已切换为自动探测 (py.exe 优先)".into(), LogLevel::Ok));
+        } else {
+            builder::set_python_override(Some(std::path::PathBuf::from(&path)));
+            self.log_lines.push((format!("已切换为: {path}"), LogLevel::Ok));
+            self.log_lines
+                .push(("建议重新执行环境检查, 确认该解释器已安装 Nuitka".into(), LogLevel::Warn));
+        }
+        // 插件列表依赖解释器里的 Nuitka, 作废后重新扫描
+        self.plugin_groups = None;
+        self.plugin_rx = None;
+        self.python_scanned = false;
+        self.need_save = true;
+    }
+
+    fn start_python_scan(&mut self) {
+        if self.python_rx.is_some() { return; }
+        let (tx, rx) = crossbeam_channel::unbounded::<Vec<deps::PythonInfo>>();
+        self.python_rx = Some(rx);
+        thread::spawn(move || {
+            let _ = tx.send(deps::find_pythons());
+        });
+    }
+
+    /// 手动选择解释器 (允许任意目录下的 python.exe)
+    fn pick_python(&mut self) {
+        let mut dlg = rfd::FileDialog::new()
+            .set_title("选择 Python 解释器")
+            .add_filter("Python 解释器", &["exe"]);
+        if let Some(dir) = builder::resolve_python().as_ref().and_then(|p| p.parent()) {
+            dlg = dlg.set_directory(dir);
+        }
+        if let Some(path) = dlg.pick_file() {
+            self.set_python_choice(path.to_string_lossy().to_string());
+        }
     }
 
     // ============= 日志面板 =============
@@ -1879,6 +2022,7 @@ impl eframe::App for NuitkaApp {
             || self.aux_rx.is_some()
             || self.smart_rx.is_some()
             || self.plugin_rx.is_some()
+            || self.python_rx.is_some()
             || self.status_timer.is_some()
         {
             Some(50) // 轮询后台结果

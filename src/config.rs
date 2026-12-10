@@ -59,6 +59,9 @@ pub struct Config {
     pub theme: String, // light / dark
     #[serde(default)]
     pub custom_compiler_dirs: Vec<String>,
+    /// 手选的 Python 解释器完整路径; 留空 = 自动探测 (py.exe 优先)
+    #[serde(default)]
+    pub python: String,
 }
 
 fn default_mode() -> String { "onefile".into() }
@@ -94,6 +97,7 @@ impl Default for Config {
             extra_args: String::new(),
             theme: default_theme(),
             custom_compiler_dirs: Vec::new(),
+            python: String::new(),
         }
     }
 }

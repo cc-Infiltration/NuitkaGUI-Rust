@@ -19,6 +19,18 @@ use regex::Regex;
 /// 活跃子进程 pid 列表
 static ACTIVE_PIDS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
+/// 用户在本工具里手选的解释器 (完整路径); None = 自动探测
+static PYTHON_OVERRIDE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// 设置手选解释器; 传 None 恢复自动探测
+pub fn set_python_override(path: Option<PathBuf>) {
+    *PYTHON_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()) = path;
+}
+
+fn python_override() -> Option<PathBuf> {
+    PYTHON_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// 取活跃进程表; 持锁期间只有 push/retain/drain, 一旦中毒直接沿用内部数据
 fn active_pids() -> std::sync::MutexGuard<'static, Vec<u32>> {
     ACTIVE_PIDS.lock().unwrap_or_else(|e| e.into_inner())
@@ -45,14 +57,28 @@ pub enum LogMsg {
 
 // ---- Python 解释器探测 ----
 
-fn probe_nuitka(python: &std::path::Path) -> bool {
+/// 解释器能否正常执行一条简单脚本 (排除 Windows 商店占位程序)
+fn probe_python(python: &std::path::Path) -> bool {
     let mut c = Command::new(python);
-    c.args(["-c", "import importlib.metadata as m;print(m.version('nuitka'))"])
-        .stdin(Stdio::null());
+    c.args(["-c", "print(1)"]).stdin(Stdio::null());
+    no_window(&mut c);
+    matches!(c.output(), Ok(o) if o.status.success())
+}
+
+/// py.exe 只是启动器, 换成它实际拉起的 python.exe 完整路径
+fn real_python(path: PathBuf) -> PathBuf {
+    if !path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("py.exe")) {
+        return path;
+    }
+    let mut c = Command::new(&path);
+    c.args(["-c", "import sys;print(sys.executable)"]).stdin(Stdio::null());
     no_window(&mut c);
     match c.output() {
-        Ok(o) => o.status.success() && !String::from_utf8_lossy(&o.stdout).trim().is_empty(),
-        Err(_) => false,
+        Ok(o) if o.status.success() => {
+            let p = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if p.is_empty() { path } else { PathBuf::from(p) }
+        }
+        _ => path,
     }
 }
 
@@ -80,7 +106,14 @@ fn which(name: &str) -> Option<PathBuf> {
 
 fn python_candidates() -> Vec<PathBuf> {
     let mut cands: Vec<PathBuf> = Vec::new();
-    for name in ["python", "python3", "py"] {
+    // Windows 优先 py.exe: 它是系统登记的默认解释器 (通常是最新的 3.x),
+    // 避免 PATH 里残留的旧 python.exe 抢先生效
+    let names: &[&str] = if cfg!(windows) {
+        &["py", "python", "python3"]
+    } else {
+        &["python3", "python"]
+    };
+    for name in names {
         if let Some(p) = which(name) {
             if !cands.contains(&p) { cands.push(p); }
         }
@@ -105,12 +138,16 @@ fn python_candidates() -> Vec<PathBuf> {
 
 /// 返回可运行 `python -m nuitka` 的真实解释器路径
 pub fn resolve_python() -> Option<PathBuf> {
+    // 手选优先: 直接用完整路径, 不管它装在什么位置
+    if let Some(p) = python_override() { return Some(p); }
     static CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
     if let Some(c) = CACHE.get() { return c.clone(); }
-    let cands = python_candidates();
+    let cands: Vec<PathBuf> = python_candidates().into_iter().map(real_python).collect();
+    // 按优先级取第一个能正常执行的解释器, 而不是"碰巧装了 Nuitka 的那个",
+    // 否则环境检查和实际构建可能落在两套不同的 Python 上
     let found = cands
         .iter()
-        .find(|p| probe_nuitka(p))
+        .find(|p| probe_python(p))
         .cloned()
         .or_else(|| cands.into_iter().next());
     let _ = CACHE.set(found.clone());
