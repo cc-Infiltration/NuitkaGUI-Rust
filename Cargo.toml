@@ -4,6 +4,9 @@ version = "1.0.0"
 edition = "2021"
 description = "NuitkaGUI 打包工具"
 
+[package.metadata.deb]
+extended-description = "一个为Nuitka写的图形化工具。仓库：https://github.com/cc-Infiltration/NuitkaGUI-Rust 作者:cc-Infiltration"
+
 [dependencies]
 eframe = "0.33"
 egui = "0.33"
